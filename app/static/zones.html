@@ -2,84 +2,617 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Where-Is-It AI Zones</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>where-is-it AI — Room zones</title>
+<script>
+  // Apply saved choices before the page is drawn: day / night and the sidebar width (shared with the main page).
+  try {
+    if (localStorage.getItem("wiia_theme") === "night") document.documentElement.dataset.theme = "night";
+    const sb = localStorage.getItem("wiia_sidebar");
+    if (sb === "collapsed" || (!sb && window.innerWidth < 1100)) document.documentElement.classList.add("sb-collapsed");
+  } catch {}
+</script>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M3.5 10.5V8A4.5 4.5 0 0 1 8 3.5h2.5M21.5 3.5H24A4.5 4.5 0 0 1 28.5 8v2.5M28.5 21.5V24a4.5 4.5 0 0 1-4.5 4.5h-2.5M10.5 28.5H8A4.5 4.5 0 0 1 3.5 24v-2.5' fill='none' stroke='%2313213d' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M16 23c-3-3.4-4.6-6-4.6-8.7a4.6 4.6 0 0 1 9.2 0c0 2.7-1.6 5.3-4.6 8.7ZM16 12.6a1.7 1.7 0 1 0 0 3.4a1.7 1.7 0 1 0 0-3.4Z' fill='%23f2a33a' fill-rule='evenodd'/%3E%3C/svg%3E">
 <style>
-  :root { --bg:#f6f4ef; --card:#fff; --ink:#1f2328; --muted:#6b6f76; --line:#e3dfd6; --accent:#2f5d50; --bad:#9b3b3b; }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg:#16181b; --card:#1f2226; --ink:#e8e6e1; --muted:#9aa0a6; --line:#2e3237; --accent:#7fbfa9; --bad:#e08585; }
-  }
-  * { box-sizing: border-box; }
-  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 system-ui, -apple-system, "Segoe UI", "Apple SD Gothic Neo", sans-serif; }
-  main { max-width:960px; margin:0 auto; padding:16px; }
-  h1 { font-size:1.25rem; margin:0 0 4px; }
-  h2 { font-size:1rem; margin:0 0 8px; }
-  .sub { color:var(--muted); margin:0 0 12px; font-size:.9rem; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px; margin-top:12px; }
-  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
-  input, textarea { font:inherit; padding:10px; border:1px solid var(--line); border-radius:10px; background:var(--bg); color:var(--ink); }
-  input { flex:1; min-width:140px; }
-  textarea { width:100%; min-height:180px; font-family:ui-monospace, Menlo, Consolas, monospace; font-size:.85rem; }
-  button { font:inherit; padding:10px 14px; border:0; border-radius:10px; background:var(--accent); color:#fff; cursor:pointer; }
-  button.ghost { background:transparent; color:var(--accent); border:1px solid var(--line); }
-  button.small { padding:4px 10px; font-size:.85rem; }
-  canvas { width:100%; display:block; border-radius:10px; background:#222; touch-action:manipulation; cursor:crosshair; }
-  #msg { margin-top:8px; font-weight:600; }
-  #msg.err { color:var(--bad); }
-  #list { list-style:none; padding:0; margin:0; }
-  #list li { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:6px 0; border-bottom:1px solid var(--line); }
-  .swatch { display:inline-block; width:12px; height:12px; border-radius:3px; margin-right:8px; vertical-align:middle; }
-  ol { margin:0; padding-left:20px; color:var(--muted); font-size:.9rem; }
+/* =====================================================================
+   Design tokens — the same block is used by index.html and camera.html
+   ===================================================================== */
+:root {
+  --color-primary: #315C9E; --color-primary-hover: #274D87; --color-primary-soft: #EDF3FA; --color-on-primary: #FFFFFF;
+  --color-brand-navy: #142B52; --color-brand-accent: #F2A33A;
+  --color-background: #F8F9FC; --color-surface: #FFFFFF; --color-surface-secondary: #F1F4F8; --color-surface-hover: #E9EEF5;
+  --color-text-primary: #172438; --color-text-secondary: #5B6B80; --color-text-muted: #617085;
+  --color-border: #E1E7EF; --color-border-strong: #CBD5E1;
+  --color-success: #15803D; --color-success-soft: #ECFDF3;
+  --color-warning: #A1490A; --color-warning-soft: #FFF8E6;
+  --color-error: #B91C1C; --color-error-soft: #FEF2F2;
+  --color-focus: #315C9E; --color-backdrop: rgba(15, 25, 45, 0.42);
+
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Apple SD Gothic Neo", "Noto Sans KR", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --text-xs: 0.75rem; --text-sm: 0.8125rem; --text-base: 0.9375rem; --text-md: 1rem; --text-lg: 1.125rem; --text-xl: 1.25rem;
+
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 20px; --space-6: 24px;
+  --space-8: 32px; --space-10: 40px; --space-12: 48px; --space-16: 64px;
+
+  --radius-sm: 8px; --radius-md: 10px; --radius-lg: 14px; --radius-xl: 16px; --radius-pill: 999px;
+  --shadow-sm: 0 1px 2px rgba(20, 43, 82, 0.06);
+  --shadow-md: 0 4px 16px rgba(20, 43, 82, 0.08);
+  --shadow-lg: 0 20px 48px rgba(20, 43, 82, 0.18);
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1); --dur-fast: 150ms; --dur: 200ms;
+
+  --sidebar-w: 248px; --sidebar-w-collapsed: 68px; --topbar-h: 60px; --content-w: 760px;
+}
+:root[data-theme="night"] {
+  color-scheme: dark;
+  --color-primary: #8AB0F5; --color-primary-hover: #A6C3F8; --color-primary-soft: #1B2840; --color-on-primary: #0B1424;
+  --color-brand-navy: #DCE6F8;
+  --color-background: #0B111C; --color-surface: #121A28; --color-surface-secondary: #182234; --color-surface-hover: #1F2B40;
+  --color-text-primary: #E6ECF5; --color-text-secondary: #A6B2C4; --color-text-muted: #8E9BAE;
+  --color-border: #243147; --color-border-strong: #34445E;
+  --color-success: #5BD08F; --color-success-soft: #11281C;
+  --color-warning: #F2C26B; --color-warning-soft: #2D2410;
+  --color-error: #FF9D9D; --color-error-soft: #33181C;
+  --color-focus: #8AB0F5; --color-backdrop: rgba(0, 0, 0, 0.6);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3); --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.35); --shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.55);
+}
+
+/* =====================================================================
+   Base
+   ===================================================================== */
+*, *::before, *::after { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0; background: var(--color-background); color: var(--color-text-primary);
+  font-family: var(--font-sans); font-size: var(--text-md); line-height: 1.5;
+  -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
+}
+h1, h2, h3, p { margin: 0; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; background: none; border: 0; padding: 0; }
+button:disabled { cursor: not-allowed; }
+a { color: var(--color-primary); }
+svg.i { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+[hidden] { display: none !important; }
+.visually-hidden { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.skip-link { position: absolute; left: var(--space-3); top: -60px; z-index: 400; padding: var(--space-2) var(--space-4); border-radius: var(--radius-sm);
+  background: var(--color-surface); color: var(--color-text-primary); box-shadow: var(--shadow-md); transition: top var(--dur-fast) var(--ease); }
+.skip-link:focus { top: var(--space-3); }
+
+/* ---------- Brand ---------- */
+.brand { display: inline-flex; align-items: center; gap: 10px; min-width: 0; color: var(--color-brand-navy); text-decoration: none; }
+.brand .logo { width: 28px; height: 28px; flex: none; }
+.wordmark { font-weight: 800; font-size: var(--text-md); letter-spacing: -0.02em; white-space: nowrap; color: var(--color-brand-navy); }
+.wordmark .dash { color: var(--color-brand-accent); }
+.wordmark .ai { display: inline-block; margin-left: 2px; padding: 0 5px; border: 1.5px solid currentColor; border-radius: 5px; font-size: 0.72em; line-height: 1.45; vertical-align: 1px; letter-spacing: 0; }
+
+/* =====================================================================
+   Components
+   ===================================================================== */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); min-height: 44px; padding: 0 var(--space-4);
+  border: 1px solid transparent; border-radius: var(--radius-md); font-size: var(--text-base); font-weight: 600; white-space: nowrap;
+  transition: background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease); }
+.btn:active:not(:disabled) { transform: translateY(1px); }
+.btn:disabled { opacity: 0.55; }
+.btn-primary { background: var(--color-primary); color: var(--color-on-primary); }
+.btn-primary:hover:not(:disabled) { background: var(--color-primary-hover); }
+.btn-secondary { background: var(--color-surface); color: var(--color-text-primary); border-color: var(--color-border-strong); }
+.btn-secondary:hover:not(:disabled) { background: var(--color-surface-hover); }
+.btn-ghost { color: var(--color-text-secondary); }
+.btn-ghost:hover:not(:disabled) { background: var(--color-surface-hover); color: var(--color-text-primary); }
+.btn-danger { background: var(--color-surface); color: var(--color-error); border-color: color-mix(in srgb, var(--color-error) 45%, transparent); }
+.btn-danger:hover:not(:disabled) { background: var(--color-error-soft); }
+.btn-danger-solid { background: var(--color-error); color: #fff; }
+.btn-danger-solid:hover:not(:disabled) { background: color-mix(in srgb, var(--color-error) 85%, #000); }
+:root[data-theme="night"] .btn-danger-solid { color: #1a0b0d; }
+.btn-sm { min-height: 36px; padding: 0 var(--space-3); font-size: var(--text-sm); border-radius: var(--radius-sm); }
+.btn-block { width: 100%; }
+.btn .i { width: 18px; height: 18px; }
+.icon-btn { display: inline-grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: var(--radius-sm); color: var(--color-text-secondary);
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
+.icon-btn:hover { background: var(--color-surface-hover); color: var(--color-text-primary); }
+.link-btn { min-height: 32px; padding: 0 var(--space-2); border-radius: var(--radius-sm); color: var(--color-text-secondary); font-size: var(--text-sm); font-weight: 500; }
+.link-btn:hover { color: var(--color-text-primary); background: var(--color-surface-hover); }
+
+/* spinner (loading) */
+.spinner { width: 16px; height: 16px; flex: none; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: spin 0.7s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.btn.loading .btn-label { opacity: 0.85; }
+
+/* form fields */
+.field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.field-label { font-size: var(--text-sm); font-weight: 600; color: var(--color-text-primary); }
+.field-hint { font-size: var(--text-sm); color: var(--color-text-secondary); }
+.input, .select {
+  width: 100%; min-height: 44px; padding: 0 var(--space-3); background: var(--color-surface); color: var(--color-text-primary);
+  border: 1px solid var(--color-border-strong); border-radius: var(--radius-md); font-size: var(--text-md);
+  transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
+}
+.input::placeholder { color: var(--color-text-muted); }
+.input:hover, .select:hover { border-color: color-mix(in srgb, var(--color-border-strong) 60%, var(--color-text-muted)); }
+.input:focus, .select:focus { outline: none; border-color: var(--color-primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 22%, transparent); }
+.input[aria-invalid="true"] { border-color: var(--color-error); }
+.select { appearance: none; -webkit-appearance: none; padding-right: 36px; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2364748B' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 10px center; background-size: 18px; }
+.field-row { display: flex; gap: var(--space-3); flex-wrap: wrap; }
+.field-row > .field { flex: 1 1 180px; }
+.field-row > .field.narrow { flex: 0 1 140px; }
+
+/* messages */
+.msg { font-size: var(--text-sm); color: var(--color-text-secondary); }
+.msg:empty { display: none; }
+.msg.error, .meta.error { color: var(--color-error); }
+.msg.success { color: var(--color-success); }
+.alert { display: flex; gap: var(--space-2); align-items: flex-start; padding: var(--space-3); border-radius: var(--radius-md); font-size: var(--text-sm); }
+.alert:empty { display: none; }
+.alert.error { background: var(--color-error-soft); color: var(--color-error); }
+.alert.success { background: var(--color-success-soft); color: var(--color-success); }
+
+/* cards */
+.card { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: var(--space-6); box-shadow: var(--shadow-sm); }
+.card + .card { margin-top: var(--space-4); }
+.card-title { font-size: var(--text-lg); font-weight: 650; letter-spacing: -0.01em; }
+.card-sub { margin-top: var(--space-1); color: var(--color-text-secondary); font-size: var(--text-base); }
+
+/* status badges: pill, dot + text (never colour alone) */
+.badge { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; min-height: 24px; border-radius: var(--radius-pill);
+  font-size: var(--text-xs); font-weight: 600; letter-spacing: 0.01em; white-space: nowrap; background: var(--color-surface-secondary); color: var(--color-text-secondary); }
+.badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
+.badge.success, .t-current { background: var(--color-success-soft); color: var(--color-success); }
+.badge.info, .t-last_seen { background: var(--color-primary-soft); color: var(--color-primary); }
+.badge.warning, .t-possible, .t-clarify { background: var(--color-warning-soft); color: var(--color-warning); }
+.badge.neutral, .t-not_found, .t-unsupported, .t-info { background: var(--color-surface-secondary); color: var(--color-text-secondary); }
+.badge.error, .t-error { background: var(--color-error-soft); color: var(--color-error); }
+
+/* =====================================================================
+   App shell: sidebar + main
+   ===================================================================== */
+.shell { display: flex; height: 100dvh; overflow: hidden; }
+.sidebar {
+  position: relative; z-index: 60; display: flex; flex-direction: column; flex: none; width: var(--sidebar-w); height: 100%;
+  background: var(--color-surface); border-right: 1px solid var(--color-border); overflow: hidden;
+  transition: width var(--dur) var(--ease), transform var(--dur) var(--ease);
+}
+.sidebar-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); height: var(--topbar-h); padding: 0 var(--space-3) 0 var(--space-4); flex: none; }
+.sidebar-close { display: none; }
+.sidebar-body { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: var(--space-2) var(--space-3) var(--space-3); display: flex; flex-direction: column; gap: var(--space-1); }
+.sidebar-foot { flex: none; padding: var(--space-3); border-top: 1px solid var(--color-border); }
+.nav-item {
+  position: relative; display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: 40px; padding: 0 var(--space-3);
+  border-radius: var(--radius-sm); color: var(--color-text-secondary); font-size: var(--text-base); font-weight: 500; text-decoration: none; text-align: left;
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.nav-item:hover { background: var(--color-surface-hover); color: var(--color-text-primary); }
+.nav-item.active { background: var(--color-primary-soft); color: var(--color-primary); font-weight: 600; }
+.nav-item:disabled { opacity: 0.45; pointer-events: none; }
+.nav-item .nav-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nav-new { margin-bottom: var(--space-2); border: 1px solid var(--color-border); color: var(--color-text-primary); font-weight: 600; }
+.nav-new:hover { border-color: var(--color-border-strong); }
+.nav-section { margin-top: var(--space-5); }
+.nav-section-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: 0 var(--space-1) var(--space-1) var(--space-3); min-height: 32px; }
+.nav-section-title { font-size: var(--text-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--color-text-muted); }
+.recent-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.recent-item { display: flex; flex-direction: column; align-items: flex-start; gap: 0; width: 100%; padding: 6px var(--space-3); border-radius: var(--radius-sm); text-align: left;
+  color: var(--color-text-primary); transition: background-color var(--dur-fast) var(--ease); }
+.recent-item:hover { background: var(--color-surface-hover); }
+.recent-q { display: block; width: 100%; font-size: var(--text-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recent-t { font-size: var(--text-xs); color: var(--color-text-muted); }
+.recent-empty { padding: var(--space-1) var(--space-3); font-size: var(--text-sm); color: var(--color-text-muted); }
+
+/* collapsed sidebar (desktop): icons only, labels become tooltips */
+.sb-collapsed .sidebar { width: var(--sidebar-w-collapsed); }
+.sb-collapsed .sidebar .wordmark, .sb-collapsed .sidebar .nav-label, .sb-collapsed .sidebar .nav-section { display: none; }
+.sb-collapsed .sidebar-head { flex-direction: column; justify-content: center; height: auto; padding: var(--space-3) 0 var(--space-2); gap: var(--space-2); }
+.sb-collapsed .sidebar-body, .sb-collapsed .sidebar-foot { padding-left: var(--space-3); padding-right: var(--space-3); }
+.sb-collapsed .nav-item { justify-content: center; padding: 0; }
+.sb-collapsed .sidebar-collapse svg { transform: scaleX(-1); }
+.sb-collapsed .nav-item[data-tip]:hover::after, .sb-collapsed .nav-item[data-tip]:focus-visible::after {
+  content: attr(data-tip); position: fixed; left: calc(var(--sidebar-w-collapsed) + 6px); transform: translateY(0); z-index: 300;
+  padding: 4px 10px; border-radius: var(--radius-sm); background: var(--color-text-primary); color: var(--color-surface);
+  font-size: var(--text-xs); font-weight: 600; white-space: nowrap; pointer-events: none;
+}
+.sb-collapsed .sidebar { overflow: visible; }
+
+.main { flex: 1; min-width: 0; display: flex; flex-direction: column; height: 100%; }
+.topbar { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); height: var(--topbar-h); padding: 0 var(--space-6);
+  border-bottom: 1px solid transparent; transition: border-color var(--dur) var(--ease), background-color var(--dur) var(--ease); }
+.topbar.scrolled { border-bottom-color: var(--color-border); background: var(--color-background); }
+.topbar-left, .topbar-right { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.topbar-right { margin-left: auto; }
+.mobile-only { display: none !important; }
+.content { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scroll-behavior: auto; }
+.content:focus { outline: none; }
+.sidebar-backdrop { display: none; }
+
+/* room picker + status in the top bar */
+.room-pick { position: relative; display: flex; align-items: center; }
+.room-pick .i { position: absolute; left: 10px; width: 16px; height: 16px; color: var(--color-text-secondary); pointer-events: none; }
+.room-pick .select { min-height: 38px; max-width: 220px; padding-left: 32px; font-size: var(--text-sm); font-weight: 600; border-radius: var(--radius-pill); text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+.status-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 var(--space-3); border-radius: var(--radius-pill);
+  font-size: var(--text-xs); font-weight: 600; color: var(--color-text-secondary); background: var(--color-surface); border: 1px solid var(--color-border); white-space: nowrap; }
+.status-chip .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--color-text-muted); flex: none; }
+.status-chip.ok .dot { background: var(--color-success); }
+.status-chip.stale .dot { background: var(--color-warning); }
+
+/* =====================================================================
+   Dialogs (settings + confirm)
+   ===================================================================== */
+dialog.dialog { padding: 0; border: 0; border-radius: var(--radius-xl); background: var(--color-surface); color: var(--color-text-primary); box-shadow: var(--shadow-lg);
+  width: min(620px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); }
+html:has(dialog[open]) .content { overflow: hidden; }
+dialog.dialog[open] { display: flex; flex-direction: column; animation: dialog-in var(--dur) var(--ease); }
+dialog.dialog::backdrop { background: var(--color-backdrop); animation: fade-in var(--dur) var(--ease); }
+@keyframes dialog-in { from { opacity: 0; transform: translateY(8px) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes fade-in { from { opacity: 0; } }
+.dialog-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-4) var(--space-4) var(--space-4) var(--space-6); border-bottom: 1px solid var(--color-border); }
+.dialog-title { font-size: var(--text-xl); font-weight: 700; letter-spacing: -0.01em; }
+.dialog-body { flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-5) var(--space-6) var(--space-6); }
+dialog.confirm { width: min(420px, calc(100vw - 32px)); }
+.confirm-body { padding: var(--space-6); }
+.confirm-title { font-size: var(--text-lg); font-weight: 700; }
+.confirm-text { margin-top: var(--space-2); color: var(--color-text-secondary); font-size: var(--text-base); }
+.confirm-actions { display: flex; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-6); }
+
+.set-group + .set-group { margin-top: var(--space-6); }
+.set-group-title { margin: 0 0 var(--space-2) var(--space-1); font-size: var(--text-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--color-text-muted); }
+.set-group.danger .set-group-title { color: var(--color-error); }
+.set-card { border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); }
+.set-group.danger .set-card { border-color: color-mix(in srgb, var(--color-error) 35%, var(--color-border)); }
+.set-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-3) var(--space-4); padding: var(--space-4); }
+.set-row + .set-row { border-top: 1px solid var(--color-border); }
+.set-row.stack-row { flex-direction: column; align-items: stretch; }
+.set-row.stack-row .set-row-head { flex: none; }
+.set-row-icon { display: grid; place-items: center; width: 36px; height: 36px; flex: none; border-radius: var(--radius-md); background: var(--color-surface-secondary); color: var(--color-text-secondary); }
+.set-row-icon .i { width: 18px; height: 18px; }
+.set-row-head { display: flex; align-items: center; gap: var(--space-3); min-width: 0; flex: 1 1 200px; }
+.set-row-title { font-weight: 600; font-size: var(--text-base); }
+.set-row-desc { font-size: var(--text-sm); color: var(--color-text-secondary); }
+.kv { margin: 0; display: grid; grid-template-columns: 1fr auto; gap: var(--space-2) var(--space-4); font-size: var(--text-sm); }
+.kv dt { color: var(--color-text-secondary); }
+.kv dd { margin: 0; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+.mail-link { display: inline-flex; flex-direction: column; gap: 2px; font-size: var(--text-sm); font-weight: 600; color: var(--color-primary); text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
+
+/* Day / Night and Female / Male: outline icons; the chosen one gently shines */
+.modes { display: flex; gap: var(--space-2); padding: 2px; border-radius: var(--radius-md); background: var(--color-surface-secondary); --glow: #6d97e8; }
+:root[data-theme="night"] .modes { --glow: #c8d8ff; }
+.modes label { position: relative; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.modes input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.modes .mode { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 76px; padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm);
+  color: var(--color-text-secondary); font-size: var(--text-xs); font-weight: 600; transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
+.modes label:hover .mode { color: var(--color-text-primary); }
+.modes svg { width: 26px; height: 26px; overflow: visible; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.modes .rays, .modes .sparks, .modes .hair { transform-box: view-box; transform-origin: center; }
+.modes .sparks { opacity: 0; }
+.modes input:checked + .mode { background: var(--color-surface); color: var(--color-primary); box-shadow: var(--shadow-sm); }
+.modes input:checked + .mode svg { filter: drop-shadow(0 0 2px var(--glow)); }
+.modes input:checked + .mode .rays { animation: sun-burst 0.6s var(--ease); }
+.modes input:checked + .mode .sparks { opacity: 1; }
+.modes input[name="voice"]:checked + .mode .hair { animation: hair-bounce 0.5s var(--ease); }
+.modes input:focus-visible + .mode { outline: 2px solid var(--color-focus); outline-offset: 1px; }
+@keyframes sun-burst { 0% { transform: rotate(-60deg) scale(0.7); opacity: 0; } 100% { transform: none; opacity: 1; } }
+@keyframes hair-bounce { 40% { transform: translateY(-1px) scale(1.05); } }
+
+/* =====================================================================
+   Responsive
+   ===================================================================== */
+@media (max-width: 899px) {
+  .mobile-only { display: inline-flex !important; }
+  .desktop-only { display: none !important; }
+  .sidebar { position: fixed; top: 0; bottom: 0; left: 0; width: min(300px, 86vw) !important; transform: translateX(-105%); box-shadow: var(--shadow-lg); visibility: hidden;
+    transition: transform var(--dur) var(--ease), visibility 0s linear var(--dur); }
+  .sb-collapsed .sidebar .wordmark, .sb-collapsed .sidebar .nav-label, .sb-collapsed .sidebar .nav-section { display: revert; }
+  .sb-collapsed .sidebar .nav-section { display: block; }
+  .sb-collapsed .sidebar-head { flex-direction: row; justify-content: space-between; height: var(--topbar-h); padding: 0 var(--space-3) 0 var(--space-4); }
+  .sb-collapsed .nav-item { justify-content: flex-start; padding: 0 var(--space-3); }
+  .sb-collapsed .nav-item[data-tip]:hover::after, .sb-collapsed .nav-item[data-tip]:focus-visible::after { content: none; }
+  .sidebar-collapse { display: none; }
+  .sidebar-close { display: inline-grid; }
+  body.sidebar-open .sidebar { transform: none; visibility: visible; transition: transform var(--dur) var(--ease); }
+  .sidebar-backdrop { display: block; position: fixed; inset: 0; z-index: 55; background: var(--color-backdrop); opacity: 0; pointer-events: none; transition: opacity var(--dur) var(--ease); }
+  body.sidebar-open .sidebar-backdrop { opacity: 1; pointer-events: auto; }
+  body.sidebar-open { overflow: hidden; }
+  .topbar { padding: 0 var(--space-3); gap: var(--space-2); }
+  .topbar .brand .wordmark { font-size: 0.9375rem; }
+  .room-pick .select { max-width: 220px; }
+  .promises { margin-top: var(--space-10); }
+  .find { padding: 0 var(--space-4); }
+  .find-intro { padding-top: var(--space-10); }
+  .composer-wrap { margin-top: var(--space-6); }
+  .page { padding: var(--space-6) var(--space-4) var(--space-10); }
+  .connect { padding: var(--space-6) var(--space-4); align-items: flex-start; }
+  .card { padding: var(--space-5); }
+  .dialog-head { padding-left: var(--space-5); }
+  .dialog-body { padding: var(--space-4) var(--space-4) var(--space-5); }
+}
+@media (max-width: 640px) {
+  .promises { grid-template-columns: 1fr; gap: var(--space-2); }
+}
+@media (max-width: 520px) {
+  .status-chip { display: none; }
+  .room-pick .i { display: none; }
+  .room-pick .select { padding-left: var(--space-3); max-width: 160px; }
+  .topbar .brand .wordmark { display: none; }
+  .composer { padding-left: var(--space-3); min-height: 56px; }
+  .composer > .i { display: none; }
+  .composer .ask-btn { min-width: 60px; padding: 0 var(--space-3); }
+  .find-intro { padding-top: var(--space-8); }
+  .q { max-width: 88%; }
+  .a { padding: var(--space-4); }
+  .set-row .modes { width: 100%; }
+  .modes label { flex: 1; }
+  .modes .mode { min-width: 0; }
+  dialog.dialog { width: 100vw; max-width: 100vw; max-height: calc(100dvh - 24px); margin: auto 0 0; border-radius: var(--radius-xl) var(--radius-xl) 0 0; }
+  dialog.confirm { width: calc(100vw - 32px); margin: auto; border-radius: var(--radius-xl); }
+}
+@media (max-width: 360px) {
+  .room-pick .select { max-width: 120px; }
+  .inline-form { flex-direction: column; }
+}
+/* touch screens: comfortable tap targets (about 44px) */
+@media (pointer: coarse) {
+  .icon-btn { width: 44px; height: 44px; }
+  .btn-sm, button.play, .link-btn, .chip { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+  .spinner { animation: spin 1.4s linear infinite !important; animation-duration: 1.4s !important; animation-iteration-count: infinite !important; }
+}
+.disclosure { margin-top: var(--space-4); border-top: 1px solid var(--color-border); padding-top: var(--space-4); }
+.disclosure > summary { display: inline-flex; align-items: center; gap: var(--space-2); cursor: pointer; list-style: none; color: var(--color-text-secondary); font-size: var(--text-sm); font-weight: 600; border-radius: var(--radius-sm); }
+.disclosure > summary::-webkit-details-marker { display: none; }
+.disclosure > summary::after { content: ""; width: 7px; height: 7px; border-right: 1.8px solid currentColor; border-bottom: 1.8px solid currentColor; transform: rotate(45deg) translateY(-2px); transition: transform var(--dur-fast) var(--ease); }
+.disclosure[open] > summary::after { transform: rotate(-135deg) translateY(-1px); }
+.disclosure > summary:hover { color: var(--color-text-primary); }
+.disclosure .disclosure-body { margin-top: var(--space-3); }
+
+/* =====================================================================
+   Room zones page
+   ===================================================================== */
+.page { width: 100%; max-width: 1180px; margin: 0 auto; padding: var(--space-8) var(--space-6) var(--space-12); }
+.page-head { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: var(--space-3); margin-bottom: var(--space-6); }
+.page-title { font-size: 1.75rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; }
+.page-sub { margin-top: var(--space-2); max-width: 680px; color: var(--color-text-secondary); }
+.stack { display: flex; flex-direction: column; gap: var(--space-4); }
+.inline-form { display: flex; gap: var(--space-2); }
+.inline-form .input { flex: 1; min-width: 0; }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-4); }
+.card-head .card-title { font-size: var(--text-md); }
+.card.tight { padding: var(--space-5); }
+
+.how { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--space-3); counter-reset: how; }
+.how li { counter-increment: how; display: flex; gap: var(--space-3); font-size: var(--text-sm); color: var(--color-text-secondary); }
+.how li::before { content: counter(how); display: grid; place-items: center; width: 24px; height: 24px; flex: none; border-radius: 50%;
+  background: var(--color-primary-soft); color: var(--color-primary); font-size: var(--text-xs); font-weight: 700; }
+.how b { color: var(--color-text-primary); }
+
+.zones-grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: var(--space-5); align-items: start; margin-top: var(--space-4); }
+.zones-main, .zones-side { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+.zones-main .card + .card, .zones-side .card + .card { margin-top: 0; }
+.load-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.file-btn { cursor: pointer; }
+.file-btn input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.file-btn:focus-within { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+canvas { width: 100%; display: block; border-radius: var(--radius-md); background: #0B111C; touch-action: manipulation; cursor: crosshair; }
+.canvas-foot { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-3); }
+.pts { font-size: var(--text-sm); color: var(--color-text-secondary); }
+
+.zone-list { list-style: none; margin: 0; padding: 0; }
+.zone-list li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-3) 0; border-top: 1px solid var(--color-border); }
+.zone-list li:first-child { border-top: 0; padding-top: 0; }
+.zone-name { display: flex; align-items: center; gap: var(--space-2); min-width: 0; font-size: var(--text-sm); }
+.zone-name b { font-weight: 600; }
+.zone-name span.lbl { color: var(--color-text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.swatch { width: 12px; height: 12px; flex: none; border-radius: 3px; }
+.zone-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-4); }
+textarea.input { min-height: 160px; padding: var(--space-3); font-family: var(--font-mono); font-size: var(--text-xs); resize: vertical; }
+
+@media (max-width: 1023px) {
+  .zones-grid { grid-template-columns: 1fr; }
+  .how { grid-template-columns: repeat(2, 1fr); }
+}
+@media (max-width: 899px) {
+  .page { padding: var(--space-5) var(--space-4) var(--space-10); }
+  .page-title { font-size: 1.5rem; }
+}
+@media (max-width: 520px) {
+  .how { grid-template-columns: 1fr; }
+  .load-row .btn { flex: 1 1 100%; }
+}
 </style>
 </head>
 <body>
-<main>
-  <h1>Where-Is-It AI — Room zones</h1>
-  <p class="sub">Optional. Without zones, Gemini describes places by itself (“on the desk next to the laptop”). Draw zones only to give a spot your own name, like “in my drawer” or “on Minji’s desk”.</p>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="logo" viewBox="0 0 32 32"><path fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" d="M3.5 10.5V8A4.5 4.5 0 0 1 8 3.5h2.5M21.5 3.5H24A4.5 4.5 0 0 1 28.5 8v2.5M28.5 21.5V24a4.5 4.5 0 0 1-4.5 4.5h-2.5M10.5 28.5H8A4.5 4.5 0 0 1 3.5 24v-2.5"/><path fill="#F2A33A" fill-rule="evenodd" d="M16 23c-3-3.4-4.6-6-4.6-8.7a4.6 4.6 0 0 1 9.2 0c0 2.7-1.6 5.3-4.6 8.7ZM16 12.6a1.7 1.7 0 1 0 0 3.4a1.7 1.7 0 1 0 0-3.4Z"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="M3.5 10.5 12 3.5l8.5 7"/><path d="M5.5 9v11h13V9"/><path d="M10 20v-5.5h4V20"/></symbol>
+    <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 7.5h3l1.8-2.5h6.4L17 7.5h3a1 1 0 0 1 1 1V19a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8.5a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13.5" r="3.5"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></symbol>
+    <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9.5 4.5v15M15.5 10l-2 2 2 2"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+    <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></symbol>
+    <symbol id="i-speaker" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"/><path d="M15.5 9.5a3.5 3.5 0 0 1 0 5M18 7a7 7 0 0 1 0 10"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4.5V9h-4.5"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3.5 5 6.2v5.1c0 4.3 2.9 7.9 7 9.2 4.1-1.3 7-4.9 7-9.2V6.2z"/><path d="m9.2 12 2 2 3.8-4"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13"/></symbol>
+    <symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></symbol>
+    <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3.5a8.5 8.5 0 0 0 0 17c1.2 0 1.8-.8 1.8-1.7 0-1.3-1-1.5-1-2.6 0-1 .8-1.7 1.8-1.7h2.1a3.8 3.8 0 0 0 3.8-3.8c0-4-3.8-7.2-8.5-7.2Z"/><circle cx="7.8" cy="11" r="1"/><circle cx="10.5" cy="7.5" r="1"/><circle cx="15" cy="7.8" r="1"/></symbol>
+    <symbol id="i-wave" viewBox="0 0 24 24"><path d="M4 10v4M8 6v12M12 9v6M16 4v16M20 10v4"/></symbol>
+    <symbol id="i-db" viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="7.5" ry="2.8"/><path d="M4.5 6v12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8V6M4.5 12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.01"/></symbol>
+  </defs>
+</svg>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-zones" viewBox="0 0 24 24"><path d="M4 5.5 10 4l5 2 5-1.5v14L15 20l-5-2-6 1.5z"/><path d="M10 4v14M15 6v14"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="m20.5 16-5-5-8.5 8.5"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5"/><path d="M5 14v4.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V14"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 0 1 1-1h10"/></symbol>
+    <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  </defs>
+</svg>
+<a class="skip-link" href="#main">Skip to content</a>
 
-  <div class="card">
-    <ol>
-      <li>Fix the camera phone in place and press <b>Save test photo</b> on its /camera page.</li>
-      <li>Here: press <b>Load latest camera photo</b> (this phone must be connected to your room — open your room link first).</li>
-      <li>Click the corners of one place, type its name, press <b>Finish zone</b>. Repeat.</li>
-      <li>Press <b>Save zones to server</b>. They work immediately. Moving to another room? Press <b>Clear saved zones</b>.</li>
-    </ol>
-    <div class="row" style="margin-top:10px">
-      <input id="apikey" type="password" placeholder="Room link or key (filled in automatically)" aria-label="Room link or key">
-      <button id="load">Load latest camera photo</button>
-      <label class="ghost" style="cursor:pointer;color:var(--accent)"><input id="file" type="file" accept="image/*" style="display:none">or choose an image file</label>
+<div class="shell">
+  <!-- ============ Sidebar (same as the main page) ============ -->
+  <aside class="sidebar" id="sidebar" aria-label="Main menu">
+    <div class="sidebar-head">
+      <a class="brand" href="./" aria-label="where-is-it AI">
+        <svg class="logo" aria-hidden="true"><use href="#logo"/></svg>
+        <span class="wordmark" aria-hidden="true">where<span class="dash">-</span>is<span class="dash">-</span>it <span class="ai">AI</span></span>
+      </a>
+      <button type="button" class="icon-btn sidebar-collapse" id="sidebar-collapse" aria-label="Collapse sidebar" aria-expanded="true" title="Collapse sidebar">
+        <svg class="i" aria-hidden="true"><use href="#i-panel"/></svg>
+      </button>
+      <button type="button" class="icon-btn sidebar-close" id="sidebar-close" aria-label="Close menu">
+        <svg class="i" aria-hidden="true"><use href="#i-close"/></svg>
+      </button>
     </div>
-    <div id="msg"></div>
-  </div>
+    <div class="sidebar-body">
+      <nav aria-label="Pages">
+        <a class="nav-item" href="./" data-tip="Find">
+          <svg class="i" aria-hidden="true"><use href="#i-search"/></svg><span class="nav-label">Find</span>
+        </a>
+        <a class="nav-item" href="./" data-tip="Rooms" id="nav-rooms">
+          <svg class="i" aria-hidden="true"><use href="#i-home"/></svg><span class="nav-label">Rooms</span>
+        </a>
+        <a class="nav-item active" href="zones" data-tip="Room zones" aria-current="page">
+          <svg class="i" aria-hidden="true"><use href="#i-zones"/></svg><span class="nav-label">Room zones</span>
+        </a>
+        <a class="nav-item" href="camera" data-tip="Camera setup">
+          <svg class="i" aria-hidden="true"><use href="#i-camera"/></svg><span class="nav-label">Camera setup</span>
+        </a>
+      </nav>
+    </div>
+  </aside>
+  <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
 
-  <div class="card">
-    <canvas id="canvas" width="1280" height="720" aria-label="Camera photo with zones"></canvas>
-    <div class="row" style="margin-top:10px">
-      <input id="zname" placeholder="Zone name, e.g. desk" aria-label="Zone name">
-      <input id="zlabel" placeholder="How to say it, e.g. on the desk" aria-label="Zone label">
-    </div>
-    <div class="row" style="margin-top:8px">
-      <button id="finish">Finish zone</button>
-      <button id="undo" class="ghost">Undo point</button>
-      <button id="clearcur" class="ghost">Clear points</button>
-      <span id="pts" style="color:var(--muted)">0 points</span>
-    </div>
-  </div>
+  <div class="main">
+    <header class="topbar" id="topbar">
+      <div class="topbar-left">
+        <button type="button" class="icon-btn mobile-only" id="sidebar-open" aria-label="Open menu" aria-controls="sidebar" aria-expanded="false">
+          <svg class="i" aria-hidden="true"><use href="#i-menu"/></svg>
+        </button>
+        <a class="brand mobile-only" href="./" aria-label="where-is-it AI">
+          <svg class="logo" aria-hidden="true"><use href="#logo"/></svg>
+          <span class="wordmark" aria-hidden="true">where<span class="dash">-</span>is<span class="dash">-</span>it <span class="ai">AI</span></span>
+        </a>
+      </div>
+      <div class="topbar-right">
+        <span class="status-chip" id="room-chip" hidden><svg class="i" aria-hidden="true" style="width:14px;height:14px"><use href="#i-home"/></svg><span id="room-name"></span></span>
+      </div>
+    </header>
 
-  <div class="card">
-    <h2>Zones</h2>
-    <ul id="list"></ul>
-    <div class="row" style="margin-top:10px">
-      <button id="save">Save zones to server</button>
-      <button id="clearsaved" class="ghost">Clear saved zones (automatic locations)</button>
-    </div>
-  </div>
+    <main class="content" id="main" tabindex="-1">
+      <div class="page">
+        <div class="page-head">
+          <div>
+            <h1 class="page-title">Room zones <span class="badge neutral" style="vertical-align: middle">Optional</span></h1>
+            <p class="page-sub">Without zones, the AI describes places by itself (“on the desk next to the laptop”). Draw zones only to give a spot your own name, like “in my drawer” or “on Minji’s desk”.</p>
+          </div>
+        </div>
 
-  <div class="card">
-    <div class="row" style="justify-content:space-between"><h2>Backup copy (optional, for config.yaml)</h2><button id="copy" class="ghost small">Copy</button></div>
-    <textarea id="yaml" readonly aria-label="zones YAML"></textarea>
+        <section class="card tight" aria-labelledby="how-title">
+          <h2 class="visually-hidden" id="how-title">How it works</h2>
+          <ol class="how">
+            <li><span>Fix the camera in place and press <b>Save test photo</b> on its camera page.</span></li>
+            <li><span>Here, press <b>Load latest camera photo</b>. This device must be connected to your room.</span></li>
+            <li><span>Click the corners of one place, type its name, press <b>Finish zone</b>. Repeat.</span></li>
+            <li><span>Press <b>Save zones</b>. They work immediately. Moving to another room? <b>Clear saved zones</b>.</span></li>
+          </ol>
+        </section>
+
+        <div class="zones-grid">
+          <div class="zones-main">
+            <section class="card tight" aria-labelledby="photo-title">
+              <div class="card-head">
+                <h2 class="card-title" id="photo-title">Camera photo</h2>
+              </div>
+              <div class="load-row">
+                <button class="btn btn-primary" id="load"><svg class="i" aria-hidden="true"><use href="#i-image"/></svg>Load latest camera photo</button>
+                <label class="btn btn-secondary file-btn"><svg class="i" aria-hidden="true"><use href="#i-upload"/></svg>Choose an image file<input id="file" type="file" accept="image/*"></label>
+              </div>
+              <p class="alert" id="msg" role="status" style="margin-top: var(--space-3)"></p>
+              <canvas id="canvas" width="1280" height="720" aria-label="Camera photo with zones" style="margin-top: var(--space-3)"></canvas>
+              <div class="canvas-foot">
+                <span class="pts" id="pts">0 points</span>
+                <div class="row-actions" style="display:flex; gap: var(--space-2)">
+                  <button class="btn btn-ghost btn-sm" id="undo"><svg class="i" aria-hidden="true"><use href="#i-undo"/></svg>Undo point</button>
+                  <button class="btn btn-ghost btn-sm" id="clearcur">Clear points</button>
+                </div>
+              </div>
+              <details class="disclosure">
+                <summary>Use a different room link</summary>
+                <div class="disclosure-body">
+                  <label class="visually-hidden" for="apikey">Room link or key</label>
+                  <input class="input" id="apikey" type="password" placeholder="Room link or key (filled in automatically)">
+                </div>
+              </details>
+            </section>
+          </div>
+
+          <div class="zones-side">
+            <section class="card tight" aria-labelledby="new-title">
+              <div class="card-head"><h2 class="card-title" id="new-title">New zone</h2></div>
+              <div class="stack">
+                <div class="field">
+                  <label class="field-label" for="zname">Zone name</label>
+                  <input class="input" id="zname" placeholder="e.g. desk" autocomplete="off">
+                </div>
+                <div class="field">
+                  <label class="field-label" for="zlabel">How to say it</label>
+                  <input class="input" id="zlabel" placeholder="e.g. on the desk" autocomplete="off" aria-describedby="zlabel-hint">
+                  <span class="field-hint" id="zlabel-hint">Used in answers: “Your wallet is <i>on the desk</i>.”</span>
+                </div>
+                <button class="btn btn-primary btn-block" id="finish"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Finish zone</button>
+              </div>
+            </section>
+
+            <section class="card tight" aria-labelledby="list-title">
+              <div class="card-head"><h2 class="card-title" id="list-title">Zones</h2></div>
+              <ul class="zone-list" id="list"></ul>
+              <div class="zone-actions">
+                <button class="btn btn-primary" id="save">Save zones</button>
+                <button class="btn btn-danger" id="clearsaved">Clear saved zones</button>
+              </div>
+            </section>
+
+            <section class="card tight" aria-labelledby="yaml-title">
+              <div class="card-head">
+                <h2 class="card-title" id="yaml-title">Backup copy</h2>
+                <button class="btn btn-ghost btn-sm" id="copy"><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg>Copy</button>
+              </div>
+              <p class="field-hint" style="margin-bottom: var(--space-2)">Optional, for <code>config.yaml</code>.</p>
+              <label class="visually-hidden" for="yaml">Zones YAML</label>
+              <textarea class="input" id="yaml" readonly></textarea>
+            </section>
+          </div>
+        </div>
+      </div>
+    </main>
   </div>
-</main>
+</div>
+
+<!-- ============ Confirm (destructive actions) ============ -->
+<dialog class="dialog confirm" id="confirm" aria-labelledby="confirm-title" aria-describedby="confirm-text">
+  <form method="dialog" class="confirm-body">
+    <h2 class="confirm-title" id="confirm-title"></h2>
+    <p class="confirm-text" id="confirm-text"></p>
+    <div class="confirm-actions">
+      <button class="btn btn-secondary" value="cancel" id="confirm-cancel">Cancel</button>
+      <button class="btn btn-danger-solid" value="ok" id="confirm-ok">Delete</button>
+    </div>
+  </form>
+</dialog>
 
 <script>
 const $ = (id) => document.getElementById(id);
@@ -87,22 +620,91 @@ const store = {
   get(k) { try { return localStorage.getItem(k) || ""; } catch { return ""; } },
   set(k, v) { try { localStorage.setItem(k, v); } catch {} },
 };
+
+// ---------- sidebar (same as the main page) ----------
+function setCollapsed(on) {
+  document.documentElement.classList.toggle("sb-collapsed", on);
+  $("sidebar-collapse").setAttribute("aria-expanded", String(!on));
+  $("sidebar-collapse").setAttribute("aria-label", on ? "Expand sidebar" : "Collapse sidebar");
+  $("sidebar-collapse").title = on ? "Expand sidebar" : "Collapse sidebar";
+}
+setCollapsed(document.documentElement.classList.contains("sb-collapsed"));
+$("sidebar-collapse").addEventListener("click", () => {
+  const on = !document.documentElement.classList.contains("sb-collapsed");
+  setCollapsed(on); store.set("wiia_sidebar", on ? "collapsed" : "expanded");
+});
+let sidebarReturn = null;
+function openSidebar() {
+  sidebarReturn = document.activeElement;
+  document.body.classList.add("sidebar-open");
+  $("sidebar-open").setAttribute("aria-expanded", "true");
+  setTimeout(() => $("sidebar-close").focus(), 50);
+}
+function closeSidebar() {
+  if (!document.body.classList.contains("sidebar-open")) return;
+  document.body.classList.remove("sidebar-open");
+  $("sidebar-open").setAttribute("aria-expanded", "false");
+  (sidebarReturn && document.contains(sidebarReturn) ? sidebarReturn : $("sidebar-open")).focus();
+}
+$("sidebar-open").addEventListener("click", openSidebar);
+$("sidebar-close").addEventListener("click", closeSidebar);
+$("sidebar-backdrop").addEventListener("click", closeSidebar);
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeSidebar(); });
+window.matchMedia("(min-width: 900px)").addEventListener("change", (m) => { if (m.matches) closeSidebar(); });
+window.addEventListener("resize", () => { if (!img) draw(); });
+$("main").addEventListener("scroll", () => $("topbar").classList.toggle("scrolled", $("main").scrollTop > 4), { passive: true });
+$("nav-rooms").addEventListener("click", () => store.set("wiia_open_tab", "rooms"));
+
+// ---------- confirm dialog ----------
+$("confirm").addEventListener("click", (e) => { if (e.target === $("confirm")) $("confirm").close("cancel"); });
+function confirmAction({ title, text, ok = "Delete" }) {
+  const d = $("confirm");
+  $("confirm-title").textContent = title; $("confirm-text").textContent = text; $("confirm-ok").textContent = ok;
+  d.showModal(); $("confirm-cancel").focus();
+  return new Promise((resolve) => d.addEventListener("close", () => resolve(d.returnValue === "ok"), { once: true }));
+}
+
+// ---------- zones ----------
 const COLORS = ["#4aa3df", "#e0a85a", "#7fbf6a", "#d98ad9", "#e07a7a", "#5ec7c0", "#c9c25a", "#9a8ae0"];
 const canvas = $("canvas"), ctx = canvas.getContext("2d");
 let img = null, zones = [], current = [];
 $("apikey").value = store.get("wiia_room");
 
-function msg(t, err = false) { $("msg").textContent = t; $("msg").className = err ? "err" : ""; }
+function msg(t, err = false) { $("msg").textContent = t; $("msg").className = t ? `alert ${err ? "error" : "success"}` : "alert"; }
 function key() {
   const t = $("apikey").value.trim(); const m = t.match(/room=([^&\s]+)/);
   return decodeURIComponent(m ? m[1] : t);
 }
 function slug(s) { return s.trim().toLowerCase().replace(/\s+/g, "_").replace(/[^a-z0-9_]/g, ""); }
 
+// which room this page works on (the same room as the main page)
+async function showRoom() {
+  if (!key()) { $("room-chip").hidden = true; return; }
+  try {
+    const res = await fetch("api/room", { headers: { "X-Room-Key": key() } });
+    if (!res.ok) { $("room-chip").hidden = true; if (res.status === 401) msg("Not connected to a room — connect one on the main page first.", true); return; }
+    const r = await res.json();
+    $("room-name").textContent = r.device.name; $("room-chip").hidden = false;
+  } catch { $("room-chip").hidden = true; }
+}
+// another room: forget the photo and the zones drawn for the previous one, so they can't be saved into this room
+$("apikey").addEventListener("change", () => {
+  img = null; zones = []; current = [];
+  canvas.width = 1280; canvas.height = 720;
+  msg(""); draw(); showRoom();
+});
+
 function draw() {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   if (img) ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-  else { ctx.fillStyle = "#9aa0a6"; ctx.font = "28px system-ui"; ctx.fillText("Load a camera photo to start", 40, 60); }
+  else {
+    ctx.fillStyle = "#8E9BAE"; ctx.textAlign = "center";
+    // sized to the canvas's on-screen width, so the hint stays readable on phones
+    const shown = canvas.getBoundingClientRect().width || canvas.width;
+    ctx.font = `600 ${Math.round(15 * canvas.width / shown)}px -apple-system, system-ui, sans-serif`;
+    ctx.fillText("Load a camera photo to start", canvas.width / 2, canvas.height / 2);
+    ctx.textAlign = "start";
+  }
   const W = canvas.width, H = canvas.height, lw = Math.max(2, W / 400);
   zones.forEach((z, i) => {
     const c = COLORS[i % COLORS.length];
@@ -123,19 +725,24 @@ function draw() {
     ctx.stroke();
     current.forEach(([x, y]) => { ctx.beginPath(); ctx.arc(x * W, y * H, lw * 2.5, 0, Math.PI * 2); ctx.fill(); });
   }
-  $("pts").textContent = `${current.length} point${current.length === 1 ? "" : "s"}`;
+  $("pts").textContent = `${current.length} point${current.length === 1 ? "" : "s"} in the zone you are drawing`;
+  $("undo").disabled = $("clearcur").disabled = !current.length;
   renderList(); renderYaml();
 }
 
 function renderList() {
   const ul = $("list"); ul.innerHTML = "";
-  if (!zones.length) { const li = document.createElement("li"); li.textContent = "No zones yet."; li.style.color = "var(--muted)"; ul.append(li); return; }
+  $("save").disabled = !zones.length;
+  if (!zones.length) { const li = document.createElement("li"); li.className = "field-hint"; li.textContent = "No zones yet. Draw one on the photo."; ul.append(li); return; }
   zones.forEach((z, i) => {
     const li = document.createElement("li");
-    const span = document.createElement("span");
+    const span = document.createElement("span"); span.className = "zone-name";
     const sw = document.createElement("span"); sw.className = "swatch"; sw.style.background = COLORS[i % COLORS.length];
-    span.append(sw, document.createTextNode(`${z.name} — “${z.label}”`));
-    const del = document.createElement("button"); del.className = "ghost small"; del.textContent = "Delete";
+    const b = document.createElement("b"); b.textContent = z.name;
+    const l = document.createElement("span"); l.className = "lbl"; l.textContent = `“${z.label}”`;
+    span.append(sw, b, l);
+    const del = document.createElement("button"); del.className = "btn btn-ghost btn-sm"; del.textContent = "Delete";
+    del.setAttribute("aria-label", `Delete zone ${z.name}`);
     del.onclick = () => { zones.splice(i, 1); draw(); };
     li.append(span, del); ul.append(li);
   });
@@ -163,16 +770,24 @@ function setImage(src) {
   im.src = src;
 }
 
+function busy(btn, on, label) {
+  btn.disabled = on;
+  if (on) { btn.dataset.label = btn.innerHTML; btn.innerHTML = `<span class="spinner" aria-hidden="true"></span><span class="btn-label">${label}</span>`; }
+  else if (btn.dataset.label) btn.innerHTML = btn.dataset.label;
+}
+
 async function loadLatest() {
   store.set("wiia_room", key());
+  busy($("load"), true, "Loading…");
   try {
     const res = await fetch("api/test-photos/latest", { headers: { "X-Room-Key": key() } });
-    if (res.status === 401) return msg("Not connected to a room — open your room link first.", true);
+    if (res.status === 401) return msg("Not connected to a room — connect one on the main page first.", true);
     if (res.status === 404) return msg("No photo yet — press “Save test photo” on the camera page first.", true);
     if (!res.ok) throw new Error(`server error ${res.status}`);
     setImage(URL.createObjectURL(await res.blob()));
     msg("Photo loaded. Click the corners of a place.");
   } catch (e) { return msg(`Could not load the photo (${e.message}).`, true); }
+  finally { busy($("load"), false); }
   try {
     const z = await (await fetch("api/zones", { headers: { "X-Room-Key": key() } })).json();
     if (!zones.length && z.zones) { zones = z.zones.map((q) => ({ name: q.name, label: q.label, polygon: q.polygon })); draw(); }
@@ -192,12 +807,12 @@ $("zlabel").addEventListener("input", () => { $("zlabel").dataset.touched = "1";
 $("finish").onclick = () => {
   const name = slug($("zname").value);
   if (current.length < 3) return msg("Click at least 3 corners first.", true);
-  if (!name) return msg("Type a zone name first.", true);
+  if (!name) { $("zname").focus(); return msg("Type a zone name first.", true); }
   const label = $("zlabel").value.trim() || `on the ${name.replace(/_/g, " ")}`;
   zones = zones.filter((z) => z.name !== name);
   zones.push({ name, label, polygon: current });
   current = []; $("zname").value = ""; $("zlabel").value = ""; delete $("zlabel").dataset.touched;
-  msg(`Added zone “${name}”. Add another, or copy the text below.`);
+  msg(`Added zone “${name}”. Add another, or press Save zones.`);
   draw();
 };
 $("undo").onclick = () => { current.pop(); draw(); };
@@ -208,30 +823,37 @@ $("save").onclick = async () => {
   if (!zones.length) return msg("Draw at least one zone first.", true);
   if (current.length) return msg("You have unfinished points — press Finish zone or Clear points first.", true);
   store.set("wiia_room", key());
+  busy($("save"), true, "Saving…");
   try {
     const res = await fetch("api/zones", { method: "POST", headers: { "X-Room-Key": key(), "Content-Type": "application/json" },
       body: JSON.stringify({ zones }) });
-    if (res.status === 401) return msg("Not connected to a room — open your room link first.", true);
+    if (res.status === 401) return msg("Not connected to a room — connect one on the main page first.", true);
     const r = await res.json();
     if (!res.ok) return msg(`Not saved: ${r.detail || res.status}`, true);
     msg(`Saved ${r.saved} zones (${r.zones.join(", ")}). New camera photos use them now.`);
   } catch (e) { msg(`Could not save (${e.message}).`, true); }
+  finally { busy($("save"), false); $("save").disabled = !zones.length; }
 };
 $("clearsaved").onclick = async () => {
+  const ok = await confirmAction({ title: "Clear saved zones?", text: "The zones saved for this room are deleted. Locations go back to the AI's own descriptions.", ok: "Clear zones" });
+  if (!ok) return;
   store.set("wiia_room", key());
+  busy($("clearsaved"), true, "Clearing…");
   try {
     const res = await fetch("api/zones", { method: "DELETE", headers: { "X-Room-Key": key() } });
-    if (res.status === 401) return msg("Not connected to a room — open your room link first.", true);
+    if (res.status === 401) return msg("Not connected to a room — connect one on the main page first.", true);
     if (!res.ok) throw new Error(`server error ${res.status}`);
     zones = []; draw();
-    msg("Saved zones cleared. Locations are now Gemini’s own descriptions again.");
+    msg("Saved zones cleared. Locations are now the AI’s own descriptions again.");
   } catch (e) { msg(`Could not clear (${e.message}).`, true); }
+  finally { busy($("clearsaved"), false); }
 };
 $("copy").onclick = async () => {
   try { await navigator.clipboard.writeText($("yaml").value); msg("Copied."); }
   catch { $("yaml").select(); msg("Select-all done — press Ctrl+C (or long-press → Copy)."); }
 };
 draw();
+showRoom();
 </script>
 </body>
 </html>

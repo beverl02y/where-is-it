@@ -2,324 +2,1242 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="light">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
 <title>where-is-it AI</title>
+<script>
+  // Apply saved choices before the page is drawn: day / night (shared with the camera page) and the sidebar width.
+  try {
+    if (localStorage.getItem("wiia_theme") === "night") document.documentElement.dataset.theme = "night";
+    const sb = localStorage.getItem("wiia_sidebar");
+    if (sb === "collapsed" || (!sb && window.innerWidth < 1100)) document.documentElement.classList.add("sb-collapsed");
+  } catch {}
+</script>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M3.5 10.5V8A4.5 4.5 0 0 1 8 3.5h2.5M21.5 3.5H24A4.5 4.5 0 0 1 28.5 8v2.5M28.5 21.5V24a4.5 4.5 0 0 1-4.5 4.5h-2.5M10.5 28.5H8A4.5 4.5 0 0 1 3.5 24v-2.5' fill='none' stroke='%2313213d' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M16 23c-3-3.4-4.6-6-4.6-8.7a4.6 4.6 0 0 1 9.2 0c0 2.7-1.6 5.3-4.6 8.7ZM16 12.6a1.7 1.7 0 1 0 0 3.4a1.7 1.7 0 1 0 0-3.4Z' fill='%23f2a33a' fill-rule='evenodd'/%3E%3C/svg%3E">
 <style>
-  /* Colours from the new design (navy + blue) */
-  :root {
-    --ink: #0d1b2e; --muted: #55637a; --navy: #0f2a5f; --navy-hover: #17397d;
-    --blue: #2c63e0; --tint: #f3f6fc; --tint-strong: #e6edfb; --line: #dbe3f0; --white: #ffffff;
-    --green: #0b6e47; --green-bg: #e3f5ec; --amber: #8f5606; --amber-bg: #fdf1dc;
-    --grey: #47566c; --grey-bg: #edf0f5; --red: #a32626; --red-bg: #fbe9e9;
-    --bad: var(--red);  /* old name, still used in the HTML below */
-    --radius: 14px;
-  }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0; background: var(--white); color: var(--ink); font-size: 16px; line-height: 1.5;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Apple SD Gothic Neo", "Helvetica Neue", Arial, sans-serif;
-    -webkit-font-smoothing: antialiased;
-  }
-  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px 48px; }
-  button, input { font: inherit; }
-  :focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+/* =====================================================================
+   Design tokens — the same block is used by index.html and camera.html
+   ===================================================================== */
+:root {
+  --color-primary: #315C9E; --color-primary-hover: #274D87; --color-primary-soft: #EDF3FA; --color-on-primary: #FFFFFF;
+  --color-brand-navy: #142B52; --color-brand-accent: #F2A33A;
+  --color-background: #F8F9FC; --color-surface: #FFFFFF; --color-surface-secondary: #F1F4F8; --color-surface-hover: #E9EEF5;
+  --color-text-primary: #172438; --color-text-secondary: #5B6B80; --color-text-muted: #617085;
+  --color-border: #E1E7EF; --color-border-strong: #CBD5E1;
+  --color-success: #15803D; --color-success-soft: #ECFDF3;
+  --color-warning: #A1490A; --color-warning-soft: #FFF8E6;
+  --color-error: #B91C1C; --color-error-soft: #FEF2F2;
+  --color-focus: #315C9E; --color-backdrop: rgba(15, 25, 45, 0.42);
 
-  /* Top bar */
-  .topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 20px 0; }
-  .brand { display: flex; align-items: center; gap: 10px; color: var(--navy); font-weight: 700; letter-spacing: -0.01em; }
-  .brand svg { width: 30px; height: 30px; flex: none; }
-  .room-of { color: var(--muted); font-weight: 600; }
-  .wordmark { font-weight: 800; letter-spacing: -0.02em; color: #13213d; white-space: nowrap; }
-  .wordmark .dash { color: #f2a33a; }
-  .wordmark .ai { display: inline-block; margin-left: 2px; padding: 0 5px; border: 1.5px solid #13213d; border-radius: 5px; font-size: 0.75em; line-height: 1.4; vertical-align: 1px; letter-spacing: 0; }
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Apple SD Gothic Neo", "Noto Sans KR", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --text-xs: 0.75rem; --text-sm: 0.8125rem; --text-base: 0.9375rem; --text-md: 1rem; --text-lg: 1.125rem; --text-xl: 1.25rem;
 
-  .note { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 0.875rem; }
-  .note::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--green); flex: none; }
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 20px; --space-6: 24px;
+  --space-8: 32px; --space-10: 40px; --space-12: 48px; --space-16: 64px;
 
-  /* Headline */
-  .hero { padding: 32px 0 40px; }
-  h1 { margin: 0; font-size: clamp(2.5rem, 7vw, 4.25rem); line-height: 1.08; letter-spacing: -0.035em; font-weight: 800; }
-  .highlight { display: inline-block; margin-top: 6px; padding: 0 0.2em 0.04em; background: var(--blue); color: var(--white); }
-  .hero p { max-width: 560px; margin: 20px 0 0; color: var(--muted); font-size: 1.125rem; }
+  --radius-sm: 8px; --radius-md: 10px; --radius-lg: 14px; --radius-xl: 16px; --radius-pill: 999px;
+  --shadow-sm: 0 1px 2px rgba(20, 43, 82, 0.06);
+  --shadow-md: 0 4px 16px rgba(20, 43, 82, 0.08);
+  --shadow-lg: 0 20px 48px rgba(20, 43, 82, 0.18);
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1); --dur-fast: 150ms; --dur: 200ms;
 
-  /* Panels */
-  .steps { display: grid; grid-template-columns: 1fr; gap: 24px; align-items: start; }
-  .panel { min-width: 0; background: var(--tint); border-radius: var(--radius); padding: 28px; }
-  .step-title { margin: 0 0 20px; font-size: 1.25rem; letter-spacing: -0.015em; }
-  .step-title::before { content: ""; display: block; width: 44px; height: 3px; margin-bottom: 14px; background: var(--blue); }
-  .step-title span { color: var(--blue); margin-right: 6px; }
-  .row { display: flex; justify-content: space-between; align-items: flex-end; gap: 8px; margin-bottom: 8px; }
-  .row .step-title { margin-bottom: 12px; }
+  --sidebar-w: 248px; --sidebar-w-collapsed: 68px; --topbar-h: 60px; --content-w: 760px;
+}
+:root[data-theme="night"] {
+  color-scheme: dark;
+  --color-primary: #8AB0F5; --color-primary-hover: #A6C3F8; --color-primary-soft: #1B2840; --color-on-primary: #0B1424;
+  --color-brand-navy: #DCE6F8;
+  --color-background: #0B111C; --color-surface: #121A28; --color-surface-secondary: #182234; --color-surface-hover: #1F2B40;
+  --color-text-primary: #E6ECF5; --color-text-secondary: #A6B2C4; --color-text-muted: #8E9BAE;
+  --color-border: #243147; --color-border-strong: #34445E;
+  --color-success: #5BD08F; --color-success-soft: #11281C;
+  --color-warning: #F2C26B; --color-warning-soft: #2D2410;
+  --color-error: #FF9D9D; --color-error-soft: #33181C;
+  --color-focus: #8AB0F5; --color-backdrop: rgba(0, 0, 0, 0.6);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3); --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.35); --shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.55);
+}
 
-  /* Inputs and buttons */
-  form { display: flex; gap: 10px; }
-  input {
-    flex: 1; min-width: 0; min-height: 48px; padding: 10px 14px; color: var(--ink);
-    background: var(--white); border: 1.5px solid #b5c2d6; border-radius: 8px;
-  }
-  input::placeholder { color: #6b788c; }
-  input:focus { outline: 3px solid rgba(44, 99, 224, 0.3); border-color: var(--blue); }
-  button {
-    min-height: 48px; padding: 10px 18px; border: 1.5px solid var(--navy); border-radius: 8px;
-    background: var(--navy); color: var(--white); font-weight: 600; cursor: pointer;
-  }
-  button:hover { background: var(--navy-hover); border-color: var(--navy-hover); }
-  button:disabled { opacity: 0.55; cursor: not-allowed; }
-  button.ghost { min-height: 40px; padding: 6px 14px; background: var(--white); color: var(--navy); }
-  button.ghost:hover { background: var(--tint-strong); border-color: var(--navy); }
-  button.danger { color: var(--red); border-color: var(--red); }
-  button.danger:hover { background: var(--red-bg); border-color: var(--red); }
+/* =====================================================================
+   Base
+   ===================================================================== */
+*, *::before, *::after { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0; background: var(--color-background); color: var(--color-text-primary);
+  font-family: var(--font-sans); font-size: var(--text-md); line-height: 1.5;
+  -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
+}
+h1, h2, h3, p { margin: 0; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; background: none; border: 0; padding: 0; }
+button:disabled { cursor: not-allowed; }
+a { color: var(--color-primary); }
+svg.i { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+[hidden] { display: none !important; }
+.visually-hidden { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.skip-link { position: absolute; left: var(--space-3); top: -60px; z-index: 400; padding: var(--space-2) var(--space-4); border-radius: var(--radius-sm);
+  background: var(--color-surface); color: var(--color-text-primary); box-shadow: var(--shadow-md); transition: top var(--dur-fast) var(--ease); }
+.skip-link:focus { top: var(--space-3); }
 
-  /* Quick question chips */
-  .quick { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
-  .quick button {
-    min-height: 36px; padding: 5px 14px; background: var(--white); border: 1px solid var(--line);
-    border-radius: 18px; color: var(--navy); font-size: 0.875rem; font-weight: 500;
-  }
-  .quick button:hover { border-color: var(--blue); background: var(--tint-strong); }
+/* ---------- Brand ---------- */
+.brand { display: inline-flex; align-items: center; gap: 10px; min-width: 0; color: var(--color-brand-navy); text-decoration: none; }
+.brand .logo { width: 28px; height: 28px; flex: none; }
+.wordmark { font-weight: 800; font-size: var(--text-md); letter-spacing: -0.02em; white-space: nowrap; color: var(--color-brand-navy); }
+.wordmark .dash { color: var(--color-brand-accent); }
+.wordmark .ai { display: inline-block; margin-left: 2px; padding: 0 5px; border: 1.5px solid currentColor; border-radius: 5px; font-size: 0.72em; line-height: 1.45; vertical-align: 1px; letter-spacing: 0; }
 
-  /* Question and answer log */
-  /* Chat: fixed-height panel, messages scroll inside, question box pinned at the bottom */
-  .chat { display: flex; flex-direction: column; height: clamp(420px, calc(100dvh - 140px), 720px); }
-  .chat .step-title { flex: none; }
-  .chat .quick { flex: none; margin: 12px 0 10px; }
-  .chat .quick:empty { margin: 6px 0 0; }
-  .chat form { flex: none; }
-  .log {
-    display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0;
-    overflow-y: auto; overscroll-behavior: contain; padding: 2px 4px 2px 0;
-  }
-  .log > :first-child { margin-top: auto; }   /* few messages: sit near the question box, like a chat */
-  .log:empty { justify-content: center; }
-  .log:empty::before {
-    content: "Your answer will appear here."; display: block; padding: 18px; text-align: center;
-    border: 1.5px dashed #c5d1e6; border-radius: 12px; color: var(--muted); font-size: 0.9375rem;
-  }
-  .q { align-self: flex-end; max-width: 85%; padding: 8px 14px; background: var(--navy); color: var(--white); border-radius: 12px 12px 2px 12px; }
-  .a { align-self: flex-start; max-width: 92%; padding: 14px 16px; background: var(--white); border: 1px solid var(--line); border-radius: 12px 12px 12px 2px; }
-  .tag { display: inline-block; margin-bottom: 6px; padding: 3px 10px; border-radius: 12px; font-size: 0.8125rem; font-weight: 600; }
-  .t-current, .t-last_seen { background: var(--green-bg); color: var(--green); }
-  .t-possible, .t-clarify { background: var(--amber-bg); color: var(--amber); }
-  .t-not_found, .t-unsupported { background: var(--grey-bg); color: var(--grey); }
-  .t-error { background: var(--red-bg); color: var(--red); }
-  .meta { margin-top: 6px; color: var(--muted); font-size: 0.8125rem; }
+/* =====================================================================
+   Components
+   ===================================================================== */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); min-height: 44px; padding: 0 var(--space-4);
+  border: 1px solid transparent; border-radius: var(--radius-md); font-size: var(--text-base); font-weight: 600; white-space: nowrap;
+  transition: background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease); }
+.btn:active:not(:disabled) { transform: translateY(1px); }
+.btn:disabled { opacity: 0.55; }
+.btn-primary { background: var(--color-primary); color: var(--color-on-primary); }
+.btn-primary:hover:not(:disabled) { background: var(--color-primary-hover); }
+.btn-secondary { background: var(--color-surface); color: var(--color-text-primary); border-color: var(--color-border-strong); }
+.btn-secondary:hover:not(:disabled) { background: var(--color-surface-hover); }
+.btn-ghost { color: var(--color-text-secondary); }
+.btn-ghost:hover:not(:disabled) { background: var(--color-surface-hover); color: var(--color-text-primary); }
+.btn-danger { background: var(--color-surface); color: var(--color-error); border-color: color-mix(in srgb, var(--color-error) 45%, transparent); }
+.btn-danger:hover:not(:disabled) { background: var(--color-error-soft); }
+.btn-danger-solid { background: var(--color-error); color: #fff; }
+.btn-danger-solid:hover:not(:disabled) { background: color-mix(in srgb, var(--color-error) 85%, #000); }
+:root[data-theme="night"] .btn-danger-solid { color: #1a0b0d; }
+.btn-sm { min-height: 36px; padding: 0 var(--space-3); font-size: var(--text-sm); border-radius: var(--radius-sm); }
+.btn-block { width: 100%; }
+.btn .i { width: 18px; height: 18px; }
+.icon-btn { display: inline-grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: var(--radius-sm); color: var(--color-text-secondary);
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
+.icon-btn:hover { background: var(--color-surface-hover); color: var(--color-text-primary); }
+.link-btn { min-height: 32px; padding: 0 var(--space-2); border-radius: var(--radius-sm); color: var(--color-text-secondary); font-size: var(--text-sm); font-weight: 500; }
+.link-btn:hover { color: var(--color-text-primary); background: var(--color-surface-hover); }
 
-  /* Locations table */
-  table { width: 100%; border-collapse: collapse; font-size: 0.9375rem; }
-  th, td { padding: 12px 6px 12px 0; text-align: left; vertical-align: top; border-top: 1px solid var(--line); }
-  th { color: var(--muted); font-size: 0.8125rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; border-top: 0; }
-  td:first-child { font-weight: 600; }
-  td:nth-child(2), td:nth-child(3) { color: var(--muted); }
+/* spinner (loading) */
+.spinner { width: 16px; height: 16px; flex: none; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: spin 0.7s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.btn.loading .btn-label { opacity: 0.85; }
 
-  /* Room settings */
-  #settings { margin-top: 24px; }
-  #settings > summary { list-style: none; cursor: pointer; }
-  #settings > summary::-webkit-details-marker { display: none; }
-  #settings > summary .step-title { margin: 0; }
-  #settings[open] > summary .step-title { margin-bottom: 16px; }
-  #settings > summary .step-title::after { content: " ▾"; color: var(--muted); font-size: 1rem; }
-  #settings[open] > summary .step-title::after { content: " ▴"; }
-  .muted { color: var(--muted); }
-  #settings p { margin: 0 0 12px; }
-  #roomname { color: var(--navy); letter-spacing: 0.04em; }
-  .pin { flex: none; width: 120px; }
-  .meta.error { color: var(--red); }
-  .waiting { color: var(--muted); font-style: italic; }
-  .small-details { margin-top: 12px; }
-  .small-details summary { cursor: pointer; color: var(--muted); }
-  .buttons { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+/* form fields */
+.field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.field-label { font-size: var(--text-sm); font-weight: 600; color: var(--color-text-primary); }
+.field-hint { font-size: var(--text-sm); color: var(--color-text-secondary); }
+.input, .select {
+  width: 100%; min-height: 44px; padding: 0 var(--space-3); background: var(--color-surface); color: var(--color-text-primary);
+  border: 1px solid var(--color-border-strong); border-radius: var(--radius-md); font-size: var(--text-md);
+  transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
+}
+.input::placeholder { color: var(--color-text-muted); }
+.input:hover, .select:hover { border-color: color-mix(in srgb, var(--color-border-strong) 60%, var(--color-text-muted)); }
+.input:focus, .select:focus { outline: none; border-color: var(--color-primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 22%, transparent); }
+.input[aria-invalid="true"] { border-color: var(--color-error); }
+.select { appearance: none; -webkit-appearance: none; padding-right: 36px; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2364748B' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 10px center; background-size: 18px; }
+.field-row { display: flex; gap: var(--space-3); flex-wrap: wrap; }
+.field-row > .field { flex: 1 1 180px; }
+.field-row > .field.narrow { flex: 0 1 140px; }
 
-  /* Promises */
-  .promises { display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px; padding: 56px 0 0; }
-  .promises h2 { margin: 0 0 6px; font-size: 1.0625rem; letter-spacing: -0.01em; }
-  .promises h2::before { content: ""; display: block; width: 44px; height: 3px; margin-bottom: 14px; background: var(--blue); }
-  .promises p { margin: 0; color: var(--muted); font-size: 0.9375rem; }
+/* messages */
+.msg { font-size: var(--text-sm); color: var(--color-text-secondary); }
+.msg:empty { display: none; }
+.msg.error, .meta.error { color: var(--color-error); }
+.msg.success { color: var(--color-success); }
+.alert { display: flex; gap: var(--space-2); align-items: flex-start; padding: var(--space-3); border-radius: var(--radius-md); font-size: var(--text-sm); }
+.alert:empty { display: none; }
+.alert.error { background: var(--color-error-soft); color: var(--color-error); }
+.alert.success { background: var(--color-success-soft); color: var(--color-success); }
 
-  /* Phones */
-  @media (max-width: 800px) {
-    .wrap { padding: 0 16px 32px; }
-    .hero { padding: 16px 0 28px; }
-    .steps { grid-template-columns: 1fr; gap: 16px; }
-    .panel { padding: 20px; }
-    .promises { grid-template-columns: 1fr; gap: 24px; padding-top: 40px; }
-    .note { display: none; }
-  }
+/* cards */
+.card { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: var(--space-6); box-shadow: var(--shadow-sm); }
+.card + .card { margin-top: var(--space-4); }
+.card-title { font-size: var(--text-lg); font-weight: 650; letter-spacing: -0.01em; }
+.card-sub { margin-top: var(--space-1); color: var(--color-text-secondary); font-size: var(--text-base); }
 
-  /* Room picker in the top bar */
-  .room-pick { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 0.875rem; }
-  .room-pick select {
-    min-height: 40px; max-width: 220px; padding: 6px 10px; font: inherit; font-weight: 600; color: var(--navy);
-    background: var(--white); border: 1.5px solid #b5c2d6; border-radius: 8px; cursor: pointer;
-  }
+/* status badges: pill, dot + text (never colour alone) */
+.badge { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; min-height: 24px; border-radius: var(--radius-pill);
+  font-size: var(--text-xs); font-weight: 600; letter-spacing: 0.01em; white-space: nowrap; background: var(--color-surface-secondary); color: var(--color-text-secondary); }
+.badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
+.badge.success, .t-current { background: var(--color-success-soft); color: var(--color-success); }
+.badge.info, .t-last_seen { background: var(--color-primary-soft); color: var(--color-primary); }
+.badge.warning, .t-possible, .t-clarify { background: var(--color-warning-soft); color: var(--color-warning); }
+.badge.neutral, .t-not_found, .t-unsupported, .t-info { background: var(--color-surface-secondary); color: var(--color-text-secondary); }
+.badge.error, .t-error { background: var(--color-error-soft); color: var(--color-error); }
 
-  /* Tabs */
-  .tabs { display: flex; gap: 4px; margin-bottom: 24px; border-bottom: 1px solid var(--line); }
-  .tabs button {
-    min-height: 44px; padding: 8px 18px; background: none; border: 0; border-bottom: 3px solid transparent;
-    border-radius: 0; color: var(--muted); font-weight: 600;
-  }
-  .tabs button:hover { background: none; color: var(--navy); border-color: transparent; }
-  .tabs button.active, .tabs button.active:hover { border-bottom-color: var(--blue); }
-  .tabs button.active { color: var(--navy); }
-  [hidden] { display: none !important; }
+/* =====================================================================
+   App shell: sidebar + main
+   ===================================================================== */
+.shell { display: flex; height: 100dvh; overflow: hidden; }
+.sidebar {
+  position: relative; z-index: 60; display: flex; flex-direction: column; flex: none; width: var(--sidebar-w); height: 100%;
+  background: var(--color-surface); border-right: 1px solid var(--color-border); overflow: hidden;
+  transition: width var(--dur) var(--ease), transform var(--dur) var(--ease);
+}
+.sidebar-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); height: var(--topbar-h); padding: 0 var(--space-3) 0 var(--space-4); flex: none; }
+.sidebar-close { display: none; }
+.sidebar-body { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: var(--space-2) var(--space-3) var(--space-3); display: flex; flex-direction: column; gap: var(--space-1); }
+.sidebar-foot { flex: none; padding: var(--space-3); border-top: 1px solid var(--color-border); }
+.nav-item {
+  position: relative; display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: 40px; padding: 0 var(--space-3);
+  border-radius: var(--radius-sm); color: var(--color-text-secondary); font-size: var(--text-base); font-weight: 500; text-decoration: none; text-align: left;
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.nav-item:hover { background: var(--color-surface-hover); color: var(--color-text-primary); }
+.nav-item.active { background: var(--color-primary-soft); color: var(--color-primary); font-weight: 600; }
+.nav-item:disabled { opacity: 0.45; pointer-events: none; }
+.nav-item .nav-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nav-new { margin-bottom: var(--space-2); border: 1px solid var(--color-border); color: var(--color-text-primary); font-weight: 600; }
+.nav-new:hover { border-color: var(--color-border-strong); }
+.nav-section { margin-top: var(--space-5); }
+.nav-section-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: 0 var(--space-1) var(--space-1) var(--space-3); min-height: 32px; }
+.nav-section-title { font-size: var(--text-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--color-text-muted); }
+.recent-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.recent-item { display: flex; flex-direction: column; align-items: flex-start; gap: 0; width: 100%; padding: 6px var(--space-3); border-radius: var(--radius-sm); text-align: left;
+  color: var(--color-text-primary); transition: background-color var(--dur-fast) var(--ease); }
+.recent-item:hover { background: var(--color-surface-hover); }
+.recent-q { display: block; width: 100%; font-size: var(--text-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recent-t { font-size: var(--text-xs); color: var(--color-text-muted); }
+.recent-empty { padding: var(--space-1) var(--space-3); font-size: var(--text-sm); line-height: 1.45; color: var(--color-text-secondary); }
 
-  /* Saved rooms list */
-  .room-list { margin: 0; padding: 0; list-style: none; }
-  .room-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 0; border-top: 1px solid var(--line); }
-  .room-list li:first-child { border-top: 0; }
-  .room-name { flex: 1; min-width: 140px; font-weight: 600; }
-  .room-id { display: block; color: var(--muted); font-size: 0.8125rem; font-weight: 400; font-family: ui-monospace, Menlo, Consolas, monospace; }
-  .badge { display: inline-block; padding: 3px 10px; border-radius: 12px; background: var(--green-bg); color: var(--green); font-size: 0.8125rem; font-weight: 600; }
+/* collapsed sidebar (desktop): icons only, labels become tooltips */
+.sb-collapsed .sidebar { width: var(--sidebar-w-collapsed); }
+.sb-collapsed .sidebar .wordmark, .sb-collapsed .sidebar .nav-label, .sb-collapsed .sidebar .nav-section { display: none; }
+.sb-collapsed .sidebar-head { flex-direction: column; justify-content: center; height: auto; padding: var(--space-3) 0 var(--space-2); gap: var(--space-2); }
+.sb-collapsed .sidebar-body, .sb-collapsed .sidebar-foot { padding-left: var(--space-3); padding-right: var(--space-3); }
+.sb-collapsed .nav-item { justify-content: center; padding: 0; }
+.sb-collapsed .sidebar-collapse svg { transform: scaleX(-1); }
+.sb-collapsed .nav-item[data-tip]:hover::after, .sb-collapsed .nav-item[data-tip]:focus-visible::after {
+  content: attr(data-tip); position: fixed; left: calc(var(--sidebar-w-collapsed) + 6px); transform: translateY(0); z-index: 300;
+  padding: 4px 10px; border-radius: var(--radius-sm); background: var(--color-text-primary); color: var(--color-surface);
+  font-size: var(--text-xs); font-weight: 600; white-space: nowrap; pointer-events: none;
+}
+.sb-collapsed .sidebar { overflow: visible; }
 
-  /* Storage numbers */
-  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin: 0 0 20px; }
-  .stat { padding: 16px; background: var(--white); border: 1px solid var(--line); border-radius: 10px; }
-  .stat dt { color: var(--muted); font-size: 0.8125rem; }
-  .stat dd { margin: 4px 0 0; color: var(--navy); font-size: 1.25rem; font-weight: 700; }
-  .panel + .panel { margin-top: 24px; }
+.main { flex: 1; min-width: 0; display: flex; flex-direction: column; height: 100%; }
+.topbar { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); height: var(--topbar-h); padding: 0 var(--space-6);
+  border-bottom: 1px solid transparent; transition: border-color var(--dur) var(--ease), background-color var(--dur) var(--ease); }
+.topbar.scrolled { border-bottom-color: var(--color-border); background: var(--color-background); }
+.topbar-left, .topbar-right { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.topbar-right { margin-left: auto; }
+.mobile-only { display: none !important; }
+.content { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scroll-behavior: auto; }
+.content:focus { outline: none; }
+.sidebar-backdrop { display: none; }
 
-  @media (max-width: 800px) {
-    .topbar { flex-wrap: wrap; }
-    .stats { grid-template-columns: 1fr; }
-    .tabs button { padding: 8px 12px; }
-    .pinform { flex-wrap: wrap; }
-    .camid { flex-basis: 100%; }
-    .pin { flex: 1; width: auto; }
-  }
+/* room picker + status in the top bar */
+.room-pick { position: relative; display: flex; align-items: center; }
+.room-pick .i { position: absolute; left: 10px; width: 16px; height: 16px; color: var(--color-text-secondary); pointer-events: none; }
+.room-pick .select { min-height: 38px; max-width: 220px; padding-left: 32px; font-size: var(--text-sm); font-weight: 600; border-radius: var(--radius-pill); text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+.status-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 var(--space-3); border-radius: var(--radius-pill);
+  font-size: var(--text-xs); font-weight: 600; color: var(--color-text-secondary); background: var(--color-surface); border: 1px solid var(--color-border); white-space: nowrap; }
+.status-chip .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--color-text-muted); flex: none; }
+.status-chip.ok .dot { background: var(--color-success); }
+.status-chip.stale .dot { background: var(--color-warning); }
+.status-chip.busy .dot { background: var(--color-primary); animation: pulse 1.2s ease-in-out infinite; }
+
+/* =====================================================================
+   Pages
+   ===================================================================== */
+.page { width: 100%; max-width: var(--content-w); margin: 0 auto; padding: var(--space-8) var(--space-6) var(--space-12); }
+.page-head { margin-bottom: var(--space-6); }
+.page-title { font-size: 1.75rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; }
+.page-sub { margin-top: var(--space-2); color: var(--color-text-secondary); }
+
+/* ---------- Connect (no room yet) ---------- */
+.connect { min-height: 100%; display: flex; align-items: center; justify-content: center; padding: var(--space-8) var(--space-6); }
+.connect-card { width: 100%; max-width: 480px; }
+.connect-mark { display: grid; place-items: center; width: 48px; height: 48px; margin-bottom: var(--space-5); border-radius: var(--radius-lg); background: var(--color-primary-soft); color: var(--color-brand-navy); }
+.connect-mark .logo { width: 28px; height: 28px; }
+.stack { display: flex; flex-direction: column; gap: var(--space-4); }
+.disclosure { margin-top: var(--space-4); border-top: 1px solid var(--color-border); padding-top: var(--space-4); }
+.disclosure > summary { display: inline-flex; align-items: center; gap: var(--space-2); cursor: pointer; list-style: none; color: var(--color-text-secondary); font-size: var(--text-sm); font-weight: 600; border-radius: var(--radius-sm); }
+.disclosure > summary::-webkit-details-marker { display: none; }
+.disclosure > summary::after { content: ""; width: 7px; height: 7px; border-right: 1.8px solid currentColor; border-bottom: 1.8px solid currentColor; transform: rotate(45deg) translateY(-2px); transition: transform var(--dur-fast) var(--ease); }
+.disclosure[open] > summary::after { transform: rotate(-135deg) translateY(-1px); }
+.disclosure > summary:hover { color: var(--color-text-primary); }
+.disclosure .disclosure-body { margin-top: var(--space-3); }
+.inline-form { display: flex; gap: var(--space-2); }
+.inline-form .input { flex: 1; min-width: 0; }
+.privacy-note { display: flex; gap: var(--space-2); margin-top: var(--space-5); font-size: var(--text-sm); color: var(--color-text-secondary); }
+.privacy-note .i { width: 18px; height: 18px; margin-top: 1px; color: var(--color-text-muted); }
+
+/* ---------- Find ---------- */
+#app { min-height: 100%; display: flex; flex-direction: column; }
+.find { flex: 1; display: flex; flex-direction: column; width: 100%; max-width: var(--content-w); margin: 0 auto; padding: 0 var(--space-6); }
+.find-intro { display: flex; flex-direction: column; align-items: center; text-align: center; padding-top: max(var(--space-12), 14vh); }
+.intro-mark { display: grid; place-items: center; width: 52px; height: 52px; margin-bottom: var(--space-5); border-radius: var(--radius-xl); background: var(--color-surface); border: 1px solid var(--color-border); box-shadow: var(--shadow-sm); color: var(--color-brand-navy); }
+.intro-mark .logo { width: 30px; height: 30px; }
+.find-title { font-size: clamp(1.75rem, 1.2rem + 2vw, 2.375rem); font-weight: 700; letter-spacing: -0.025em; line-height: 1.15; }
+.find-sub { margin-top: var(--space-3); color: var(--color-text-secondary); font-size: var(--text-md); }
+.find-room { margin-top: var(--space-1); color: var(--color-text-muted); font-size: var(--text-sm); }
+
+.composer-wrap { position: relative; width: 100%; margin-top: var(--space-8); }
+.composer {
+  display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: 60px; padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  background: var(--color-surface); border: 1px solid var(--color-border-strong); border-radius: var(--radius-xl); box-shadow: var(--shadow-md);
+  transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
+}
+.composer:focus-within { border-color: var(--color-primary); box-shadow: var(--shadow-md), 0 0 0 3px color-mix(in srgb, var(--color-primary) 18%, transparent); }
+.composer > .i { color: var(--color-text-muted); }
+.composer input { flex: 1; min-width: 0; min-height: 44px; border: 0; background: transparent; font-size: var(--text-md); color: var(--color-text-primary); }
+.composer input:focus { outline: none; }
+.composer input::placeholder { color: var(--color-text-muted); }
+.composer .ask-btn { min-width: 72px; border-radius: var(--radius-md); }
+button.talk { display: inline-grid; place-items: center; width: 44px; height: 44px; flex: none; border-radius: var(--radius-md); color: var(--color-text-secondary);
+  border: 1px solid var(--color-border); transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
+button.talk:hover { background: var(--color-surface-hover); color: var(--color-text-primary); }
+button.talk svg { width: 20px; height: 20px; display: block; }
+button.talk.on { background: var(--color-error); border-color: var(--color-error); color: #fff; animation: pulse 1.6s ease-in-out infinite; }
+:root[data-theme="night"] button.talk.on { color: #1a0b0d; }
+@keyframes pulse { 50% { opacity: 0.7; } }
+.voice-msg { margin-top: var(--space-2); text-align: center; font-size: var(--text-sm); color: var(--color-text-secondary); }
+.voice-msg:empty { display: none; }
+
+.quick { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); margin-top: var(--space-5); }
+.quick:empty { display: none; }
+.chip { display: inline-flex; align-items: center; min-height: 36px; padding: 0 var(--space-4); border-radius: var(--radius-pill); border: 1px solid var(--color-border);
+  background: var(--color-surface); color: var(--color-text-primary); font-size: var(--text-sm); font-weight: 500;
+  transition: background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease); }
+.chip:hover:not(:disabled) { background: var(--color-surface-hover); border-color: var(--color-border-strong); }
+.chip:disabled { opacity: 0.5; }
+
+.promises { list-style: none; margin: var(--space-12) 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-6); }
+.promise { display: flex; gap: var(--space-3); align-items: flex-start; }
+.promise .i { width: 16px; height: 16px; margin-top: 2px; color: var(--color-text-muted); }
+.promise-title { font-size: var(--text-sm); font-weight: 600; color: var(--color-text-secondary); }
+.promise-text { margin-top: 2px; font-size: var(--text-sm); color: var(--color-text-secondary); line-height: 1.45; }
+
+/* State B: a conversation is on screen */
+.thread { display: none; }
+body.has-thread .find-intro, body.has-thread .promises, body.has-thread .quick { display: none; }
+body.has-thread .thread { display: block; flex: 1; padding: var(--space-6) 0 var(--space-4); }
+body.has-thread .composer-wrap { position: sticky; bottom: 0; z-index: 5; margin-top: 0; padding: var(--space-3) 0 max(var(--space-5), env(safe-area-inset-bottom));
+  background: linear-gradient(to bottom, transparent, var(--color-background) 28%); }
+
+.log { display: flex; flex-direction: column; gap: var(--space-5); }
+.q { align-self: flex-end; max-width: min(80%, 560px); padding: 10px var(--space-4); border-radius: 18px 18px 4px 18px;
+  background: var(--color-surface-secondary); color: var(--color-text-primary); overflow-wrap: anywhere; animation: rise var(--dur) var(--ease); }
+.q .said { display: inline-flex; align-items: center; gap: 4px; margin-right: 6px; color: var(--color-text-secondary); vertical-align: -3px; }
+.q .said .i { width: 15px; height: 15px; }
+.q-note { display: block; margin-top: 2px; font-size: var(--text-xs); color: var(--color-text-muted); }
+.a { align-self: stretch; padding: var(--space-5); border-radius: var(--radius-lg); background: var(--color-surface); border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-sm); overflow-wrap: anywhere; animation: rise var(--dur) var(--ease); transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease); }
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.a-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-3); }
+.a-avatar { display: grid; place-items: center; width: 26px; height: 26px; border-radius: var(--radius-sm); background: var(--color-primary-soft); color: var(--color-brand-navy); flex: none; }
+.a-avatar .logo { width: 16px; height: 16px; }
+.a-name { font-size: var(--text-sm); font-weight: 600; color: var(--color-text-primary); margin-right: var(--space-1); }
+.a-text { font-size: var(--text-md); line-height: 1.65; white-space: pre-wrap; }
+.facts { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); margin: var(--space-4) 0 0; padding-top: var(--space-3); border-top: 1px solid var(--color-border); }
+.facts div { display: flex; flex-direction: column; min-width: 0; }
+.facts dt { font-size: var(--text-xs); color: var(--color-text-muted); }
+.facts dd { margin: 0; font-size: var(--text-sm); font-weight: 600; color: var(--color-text-primary); }
+.fact-note { margin-top: var(--space-2); font-size: var(--text-xs); color: var(--color-text-muted); }
+.choices { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-4); }
+.a-foot { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-4); }
+.meta { font-size: var(--text-xs); color: var(--color-text-muted); }
+.a-actions { display: flex; gap: var(--space-1); }
+button.play { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 var(--space-3); border-radius: var(--radius-sm); color: var(--color-text-secondary); font-size: var(--text-sm); font-weight: 500; }
+button.play:hover { background: var(--color-surface-hover); color: var(--color-text-primary); }
+button.play .i { width: 16px; height: 16px; }
+.a.speaking { border-color: var(--color-primary); box-shadow: 0 0 0 3px var(--color-primary-soft); }
+.a .talking { display: inline-flex; align-items: flex-end; gap: 2px; height: 14px; margin-left: var(--space-1); }
+.a .talking i { width: 3px; height: 4px; border-radius: 1px; background: var(--color-primary); animation: bar-s 0.9s ease-in-out infinite; }
+.a .talking i:nth-child(2) { animation-delay: 0.2s; } .a .talking i:nth-child(3) { animation-delay: 0.4s; }
+@keyframes bar-s { 0%, 100% { height: 4px; } 50% { height: 14px; } }
+/* waiting for an answer: neutral message + three dots, no fake progress */
+.a.waiting .a-text { color: var(--color-text-secondary); display: inline-flex; align-items: center; gap: var(--space-2); }
+.dots { display: inline-flex; gap: 4px; }
+.dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--color-text-muted); animation: dot 1.2s ease-in-out infinite; }
+.dots i:nth-child(2) { animation-delay: 0.15s; } .dots i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes dot { 0%, 80%, 100% { opacity: 0.3; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
+/* live conversation */
+.a.live-agent .said-text:empty::before { content: "…"; color: var(--color-text-muted); }
+.a.live-agent details { margin-top: var(--space-3); font-size: var(--text-sm); color: var(--color-text-secondary); }
+.a.live-agent details summary { cursor: pointer; color: var(--color-primary); font-weight: 500; }
+.a.live-agent details p { margin: var(--space-2) 0 0; }
+
+/* "I'm listening" bubble */
+.listen-bubble { align-self: flex-end; max-width: min(85%, 440px); min-width: 240px; padding: var(--space-3) var(--space-4); border-radius: 18px 18px 4px 18px;
+  background: var(--color-primary-soft); color: var(--color-text-primary); border: 1px solid color-mix(in srgb, var(--color-primary) 30%, transparent); cursor: pointer; animation: rise var(--dur) var(--ease); }
+.listen-bubble .lb-top { display: flex; align-items: center; gap: var(--space-3); }
+.listen-bubble .orb { position: relative; flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--color-primary); color: var(--color-on-primary); }
+.listen-bubble .orb .i { width: 16px; height: 16px; }
+.listen-bubble .orb::before, .listen-bubble .orb::after { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--color-primary); animation: ripple 1.8s ease-out infinite; }
+.listen-bubble .orb::after { animation-delay: 0.9s; }
+.listen-bubble .lb-text { display: flex; flex-direction: column; line-height: 1.3; }
+.listen-bubble .lb-title { font-weight: 600; font-size: var(--text-base); }
+.listen-bubble .lb-hint { color: var(--color-text-secondary); font-size: var(--text-xs); }
+.listen-bubble .bars { display: flex; align-items: center; gap: 3px; height: 24px; margin-left: auto; padding-left: var(--space-2); }
+.listen-bubble .bars i { display: block; width: 3px; height: 6px; border-radius: 2px; background: var(--color-primary); animation: bar 1s ease-in-out infinite; transition: height 0.08s linear; }
+.listen-bubble .bars i:nth-child(2) { animation-delay: 0.15s; } .listen-bubble .bars i:nth-child(3) { animation-delay: 0.3s; }
+.listen-bubble .bars i:nth-child(4) { animation-delay: 0.45s; } .listen-bubble .bars i:nth-child(5) { animation-delay: 0.6s; }
+.listen-bubble.level .bars i { animation: none; }
+.listen-bubble .live { margin-top: var(--space-2); font-style: italic; }
+.listen-bubble .live:empty { display: none; }
+.listen-bubble.thinking { cursor: default; border-style: dashed; }
+.listen-bubble.thinking .orb::before, .listen-bubble.thinking .orb::after { animation: none; opacity: 0; }
+.listen-bubble.thinking .bars i { animation: dot 1.2s ease-in-out infinite; height: 6px; width: 6px; border-radius: 50%; }
+@keyframes ripple { from { transform: scale(1); opacity: 0.6; } to { transform: scale(1.8); opacity: 0; } }
+@keyframes bar { 0%, 100% { height: 6px; } 50% { height: 22px; } }
+
+/* ---------- Rooms ---------- */
+.room-list { list-style: none; margin: 0; padding: 0; }
+.room-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3); padding: var(--space-4) 0; border-top: 1px solid var(--color-border); }
+.room-row:first-child { border-top: 0; padding-top: 0; }
+.room-row:last-child { padding-bottom: 0; }
+.room-icon { display: grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: var(--radius-md); background: var(--color-surface-secondary); color: var(--color-text-secondary); }
+.room-row.current .room-icon { background: var(--color-primary-soft); color: var(--color-primary); }
+.room-main { flex: 1; min-width: 140px; }
+.room-name { display: flex; align-items: center; gap: var(--space-2); font-weight: 600; }
+.room-id { display: block; color: var(--color-text-secondary); font-size: var(--text-sm); font-family: var(--font-mono); }
+.room-actions { display: flex; gap: var(--space-2); }
+.empty { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); padding: var(--space-6) var(--space-4); text-align: center; color: var(--color-text-secondary); font-size: var(--text-base); }
+.empty .i { width: 28px; height: 28px; color: var(--color-text-muted); }
+
+/* ---------- Privacy Policy / Terms of Use ---------- */
+.legal { max-width: 760px; }
+.legal-top { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-3); margin-bottom: var(--space-6); }
+.legal-actions { display: flex; align-items: center; gap: var(--space-2); }
+.legal-done { margin-top: var(--space-10); padding-top: var(--space-6); border-top: 1px solid var(--color-border); }
+.legal-tabs, .legal-lang { display: flex; gap: 2px; padding: 2px; border-radius: var(--radius-md); background: var(--color-surface-secondary); }
+.legal-tab, .legal-lang-btn { display: inline-flex; align-items: center; min-height: 36px; padding: 0 var(--space-3); border-radius: var(--radius-sm);
+  font-size: var(--text-sm); font-weight: 600; color: var(--color-text-secondary); text-decoration: none; }
+.legal-tab:hover, .legal-lang-btn:hover { color: var(--color-text-primary); }
+.legal-tab.active, .legal-lang-btn[aria-pressed="true"] { background: var(--color-surface); color: var(--color-primary); box-shadow: var(--shadow-sm); }
+.legal-doc { color: var(--color-text-primary); font-size: var(--text-base); line-height: 1.7; }
+.legal-meta { margin: var(--space-2) 0 var(--space-6); color: var(--color-text-secondary); font-size: var(--text-sm); }
+.legal-doc h2 { margin: var(--space-8) 0 var(--space-2); font-size: var(--text-lg); font-weight: 650; letter-spacing: -0.01em; }
+.legal-doc p { margin: 0 0 var(--space-3); }
+.legal-doc ul { margin: 0 0 var(--space-3); padding-left: var(--space-5); }
+.legal-doc li { margin-bottom: var(--space-2); }
+.legal-doc a { overflow-wrap: anywhere; }
+.legal-dl { margin: 0 0 var(--space-3); display: grid; grid-template-columns: 150px 1fr; gap: var(--space-2) var(--space-4); }
+.legal-dl dt { font-weight: 600; }
+.legal-dl dd { margin: 0; }
+@media (max-width: 520px) { .legal-dl { grid-template-columns: 1fr; gap: 0; } .legal-dl dd { margin-bottom: var(--space-3); } }
+.legal-links { margin: 0 0 var(--space-10); text-align: center; font-size: var(--text-sm); color: var(--color-text-secondary); }
+.legal-links a { color: var(--color-text-secondary); text-underline-offset: 3px; }
+.legal-links a:hover { color: var(--color-text-primary); }
+body.has-thread .legal-links { display: none; }
+.guide { font-size: var(--text-sm); color: var(--color-text-secondary); }
+.guide > summary { cursor: pointer; font-weight: 600; color: var(--color-primary); }
+.guide ul { margin: var(--space-2) 0 0; padding-left: var(--space-5); }
+.guide li { margin-bottom: var(--space-1); }
+.set-link { display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--text-sm); font-weight: 600; color: var(--color-primary); text-decoration: none; }
+.set-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.notice-text p { margin: var(--space-2) 0 0; color: var(--color-text-secondary); font-size: var(--text-base); }
+
+/* =====================================================================
+   Dialogs (settings + confirm)
+   ===================================================================== */
+dialog.dialog { padding: 0; border: 0; border-radius: var(--radius-xl); background: var(--color-surface); color: var(--color-text-primary); box-shadow: var(--shadow-lg);
+  width: min(620px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); }
+html:has(dialog[open]) .content { overflow: hidden; }
+dialog.dialog[open] { display: flex; flex-direction: column; animation: dialog-in var(--dur) var(--ease); }
+dialog.dialog::backdrop { background: var(--color-backdrop); animation: fade-in var(--dur) var(--ease); }
+@keyframes dialog-in { from { opacity: 0; transform: translateY(8px) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes fade-in { from { opacity: 0; } }
+.dialog-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-4) var(--space-4) var(--space-4) var(--space-6); border-bottom: 1px solid var(--color-border); }
+.dialog-title { font-size: var(--text-xl); font-weight: 700; letter-spacing: -0.01em; }
+.dialog-body { flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-5) var(--space-6) var(--space-6); }
+dialog.confirm { width: min(420px, calc(100vw - 32px)); }
+.confirm-body { padding: var(--space-6); }
+.confirm-title { font-size: var(--text-lg); font-weight: 700; }
+.confirm-text { margin-top: var(--space-2); color: var(--color-text-secondary); font-size: var(--text-base); }
+.confirm-actions { display: flex; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-6); }
+
+.set-group + .set-group { margin-top: var(--space-6); }
+.set-group-title { margin: 0 0 var(--space-2) var(--space-1); font-size: var(--text-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--color-text-muted); }
+.set-group.danger .set-group-title { color: var(--color-error); }
+.set-card { border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); }
+.set-group.danger .set-card { border-color: color-mix(in srgb, var(--color-error) 35%, var(--color-border)); }
+.set-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-3) var(--space-4); padding: var(--space-4); }
+.set-row + .set-row { border-top: 1px solid var(--color-border); }
+.set-row.stack-row { flex-direction: column; align-items: stretch; }
+.set-row.stack-row .set-row-head { flex: none; }
+.set-row-icon { display: grid; place-items: center; width: 36px; height: 36px; flex: none; border-radius: var(--radius-md); background: var(--color-surface-secondary); color: var(--color-text-secondary); }
+.set-row-icon .i { width: 18px; height: 18px; }
+.set-row-head { display: flex; align-items: center; gap: var(--space-3); min-width: 0; flex: 1 1 200px; }
+.set-row-title { font-weight: 600; font-size: var(--text-base); }
+.set-row-desc { font-size: var(--text-sm); color: var(--color-text-secondary); }
+.kv { margin: 0; display: grid; grid-template-columns: 1fr auto; gap: var(--space-2) var(--space-4); font-size: var(--text-sm); }
+.kv dt { color: var(--color-text-secondary); }
+.kv dd { margin: 0; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+.mail-link { display: inline-flex; flex-direction: column; gap: 2px; font-size: var(--text-sm); font-weight: 600; color: var(--color-primary); text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
+
+/* Day / Night and Female / Male: outline icons; the chosen one gently shines */
+.modes { display: flex; gap: var(--space-2); padding: 2px; border-radius: var(--radius-md); background: var(--color-surface-secondary); --glow: #6d97e8; }
+:root[data-theme="night"] .modes { --glow: #c8d8ff; }
+.modes label { position: relative; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.modes input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.modes .mode { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 76px; padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm);
+  color: var(--color-text-secondary); font-size: var(--text-xs); font-weight: 600; transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
+.modes label:hover .mode { color: var(--color-text-primary); }
+.modes svg { width: 26px; height: 26px; overflow: visible; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.modes .rays, .modes .sparks, .modes .hair { transform-box: view-box; transform-origin: center; }
+.modes .sparks { opacity: 0; }
+.modes input:checked + .mode { background: var(--color-surface); color: var(--color-primary); box-shadow: var(--shadow-sm); }
+.modes input:checked + .mode svg { filter: drop-shadow(0 0 2px var(--glow)); }
+.modes input:checked + .mode .rays { animation: sun-burst 0.6s var(--ease); }
+.modes input:checked + .mode .sparks { opacity: 1; }
+.modes input[name="voice"]:checked + .mode .hair { animation: hair-bounce 0.5s var(--ease); }
+.modes input:focus-visible + .mode { outline: 2px solid var(--color-focus); outline-offset: 1px; }
+@keyframes sun-burst { 0% { transform: rotate(-60deg) scale(0.7); opacity: 0; } 100% { transform: none; opacity: 1; } }
+@keyframes hair-bounce { 40% { transform: translateY(-1px) scale(1.05); } }
+
+/* =====================================================================
+   Responsive
+   ===================================================================== */
+@media (max-width: 899px) {
+  .mobile-only { display: inline-flex !important; }
+  .desktop-only { display: none !important; }
+  .sidebar { position: fixed; top: 0; bottom: 0; left: 0; width: min(300px, 86vw) !important; transform: translateX(-105%); box-shadow: var(--shadow-lg); visibility: hidden;
+    transition: transform var(--dur) var(--ease), visibility 0s linear var(--dur); }
+  .sb-collapsed .sidebar .wordmark, .sb-collapsed .sidebar .nav-label, .sb-collapsed .sidebar .nav-section { display: revert; }
+  .sb-collapsed .sidebar .nav-section { display: block; }
+  .sb-collapsed .sidebar-head { flex-direction: row; justify-content: space-between; height: var(--topbar-h); padding: 0 var(--space-3) 0 var(--space-4); }
+  .sb-collapsed .nav-item { justify-content: flex-start; padding: 0 var(--space-3); }
+  .sb-collapsed .nav-item[data-tip]:hover::after, .sb-collapsed .nav-item[data-tip]:focus-visible::after { content: none; }
+  .sidebar-collapse { display: none; }
+  .sidebar-close { display: inline-grid; }
+  body.sidebar-open .sidebar { transform: none; visibility: visible; transition: transform var(--dur) var(--ease); }
+  .sidebar-backdrop { display: block; position: fixed; inset: 0; z-index: 55; background: var(--color-backdrop); opacity: 0; pointer-events: none; transition: opacity var(--dur) var(--ease); }
+  body.sidebar-open .sidebar-backdrop { opacity: 1; pointer-events: auto; }
+  body.sidebar-open { overflow: hidden; }
+  .topbar { padding: 0 var(--space-3); gap: var(--space-2); }
+  .topbar .brand .wordmark { font-size: 0.9375rem; }
+  .room-pick .select { max-width: 220px; }
+  .promises { margin-top: var(--space-10); }
+  .find { padding: 0 var(--space-4); }
+  .find-intro { padding-top: var(--space-10); }
+  .composer-wrap { margin-top: var(--space-6); }
+  .page { padding: var(--space-6) var(--space-4) var(--space-10); }
+  .connect { padding: var(--space-6) var(--space-4); align-items: flex-start; }
+  .card { padding: var(--space-5); }
+  .dialog-head { padding-left: var(--space-5); }
+  .dialog-body { padding: var(--space-4) var(--space-4) var(--space-5); }
+}
+@media (max-width: 640px) {
+  .promises { grid-template-columns: 1fr; gap: var(--space-4); margin-top: var(--space-8); }
+}
+@media (max-width: 520px) {
+  .status-chip { display: none; }
+  .room-pick .i { display: none; }
+  .room-pick .select { padding-left: var(--space-3); max-width: 160px; }
+  .topbar .brand .wordmark { display: none; }
+  .composer { padding-left: var(--space-3); min-height: 56px; }
+  .composer > .i { display: none; }
+  .composer .ask-btn { min-width: 60px; padding: 0 var(--space-3); }
+  .find-intro { padding-top: var(--space-8); }
+  .q { max-width: 88%; }
+  .a { padding: var(--space-4); }
+  .set-row .modes { width: 100%; }
+  .modes label { flex: 1; }
+  .modes .mode { min-width: 0; }
+  dialog.dialog { width: 100vw; max-width: 100vw; height: calc(100dvh - 12px); max-height: calc(100dvh - 12px); margin: auto 0 0; border-radius: var(--radius-xl) var(--radius-xl) 0 0; }
+  dialog.confirm { width: calc(100vw - 32px); margin: auto; border-radius: var(--radius-xl); }
+}
+@media (max-width: 360px) {
+  .room-pick .select { max-width: 120px; }
+  .inline-form { flex-direction: column; }
+}
+/* touch screens: comfortable tap targets (about 44px) */
+@media (pointer: coarse) {
+  .icon-btn { width: 44px; height: 44px; }
+  .btn-sm, button.play, .link-btn, .chip { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+  .spinner { animation: spin 1.4s linear infinite !important; animation-duration: 1.4s !important; animation-iteration-count: infinite !important; }
+}
 </style>
 </head>
 <body>
-<div class="wrap">
-  <header class="topbar">
-    <div class="brand">
-      <svg viewBox="0 0 32 32" aria-hidden="true">
-      <path d="M3.5 10.5V8A4.5 4.5 0 0 1 8 3.5h2.5M21.5 3.5H24A4.5 4.5 0 0 1 28.5 8v2.5M28.5 21.5V24a4.5 4.5 0 0 1-4.5 4.5h-2.5M10.5 28.5H8A4.5 4.5 0 0 1 3.5 24v-2.5" fill="none" stroke="#13213d" stroke-width="3" stroke-linecap="round"/>
-      <path d="M16 23c-3-3.4-4.6-6-4.6-8.7a4.6 4.6 0 0 1 9.2 0c0 2.7-1.6 5.3-4.6 8.7ZM16 12.6a1.7 1.7 0 1 0 0 3.4a1.7 1.7 0 1 0 0-3.4Z" fill="#f2a33a" fill-rule="evenodd"/>
-    </svg>
-      <span class="wordmark" aria-label="where-is-it AI">where<span class="dash">-</span>is<span class="dash">-</span>it <span class="ai">AI</span></span><span class="room-of" id="title"></span>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="logo" viewBox="0 0 32 32"><path fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" d="M3.5 10.5V8A4.5 4.5 0 0 1 8 3.5h2.5M21.5 3.5H24A4.5 4.5 0 0 1 28.5 8v2.5M28.5 21.5V24a4.5 4.5 0 0 1-4.5 4.5h-2.5M10.5 28.5H8A4.5 4.5 0 0 1 3.5 24v-2.5"/><path fill="#F2A33A" fill-rule="evenodd" d="M16 23c-3-3.4-4.6-6-4.6-8.7a4.6 4.6 0 0 1 9.2 0c0 2.7-1.6 5.3-4.6 8.7ZM16 12.6a1.7 1.7 0 1 0 0 3.4a1.7 1.7 0 1 0 0-3.4Z"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="M3.5 10.5 12 3.5l8.5 7"/><path d="M5.5 9v11h13V9"/><path d="M10 20v-5.5h4V20"/></symbol>
+    <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 7.5h3l1.8-2.5h6.4L17 7.5h3a1 1 0 0 1 1 1V19a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8.5a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13.5" r="3.5"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></symbol>
+    <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9.5 4.5v15M15.5 10l-2 2 2 2"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+    <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></symbol>
+    <symbol id="i-speaker" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"/><path d="M15.5 9.5a3.5 3.5 0 0 1 0 5M18 7a7 7 0 0 1 0 10"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4.5V9h-4.5"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3.5 5 6.2v5.1c0 4.3 2.9 7.9 7 9.2 4.1-1.3 7-4.9 7-9.2V6.2z"/><path d="m9.2 12 2 2 3.8-4"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13"/></symbol>
+    <symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></symbol>
+    <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3.5a8.5 8.5 0 0 0 0 17c1.2 0 1.8-.8 1.8-1.7 0-1.3-1-1.5-1-2.6 0-1 .8-1.7 1.8-1.7h2.1a3.8 3.8 0 0 0 3.8-3.8c0-4-3.8-7.2-8.5-7.2Z"/><circle cx="7.8" cy="11" r="1"/><circle cx="10.5" cy="7.5" r="1"/><circle cx="15" cy="7.8" r="1"/></symbol>
+    <symbol id="i-wave" viewBox="0 0 24 24"><path d="M4 10v4M8 6v12M12 9v6M16 4v16M20 10v4"/></symbol>
+    <symbol id="i-db" viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="7.5" ry="2.8"/><path d="M4.5 6v12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8V6M4.5 12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></symbol>
+    <symbol id="i-zones" viewBox="0 0 24 24"><path d="M4 5.5 10 4l5 2 5-1.5v14L15 20l-5-2-6 1.5z"/><path d="M10 4v14M15 6v14"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.01"/></symbol>
+  </defs>
+</svg>
+<a class="skip-link" href="#main">Skip to content</a>
+
+<div class="shell">
+  <!-- ============ Sidebar (desktop: collapsible · phone: slide-in menu) ============ -->
+  <aside class="sidebar" id="sidebar" aria-label="Main menu">
+    <div class="sidebar-head">
+      <a class="brand" href="./" aria-label="where-is-it AI">
+        <svg class="logo" aria-hidden="true"><use href="#logo"/></svg>
+        <span class="wordmark" aria-hidden="true">where<span class="dash">-</span>is<span class="dash">-</span>it <span class="ai">AI</span></span>
+      </a>
+      <button type="button" class="icon-btn sidebar-collapse" id="sidebar-collapse" aria-label="Collapse sidebar" aria-expanded="true" title="Collapse sidebar">
+        <svg class="i" aria-hidden="true"><use href="#i-panel"/></svg>
+      </button>
+      <button type="button" class="icon-btn sidebar-close" id="sidebar-close" aria-label="Close menu">
+        <svg class="i" aria-hidden="true"><use href="#i-close"/></svg>
+      </button>
     </div>
-    <label class="room-pick" id="roompick-wrap">Room
-      <select id="roompick" aria-label="Choose a room"></select>
-    </label>
-  </header>
-
-  <section class="hero">
-    <h1>Lost something?<br><span class="highlight">Just ask.</span></h1>
-    <p id="subtitle">Ask where something is. You get an answer only when the camera actually saw it.</p>
-  </section>
-
-  <!-- ============ Before anything else: connect a room ============ -->
-  <div id="gate" hidden>
-    <section class="panel">
-      <h2 class="step-title">Connect your room first</h2>
-      <p class="muted">Enter the <b>camera ID</b> and <b>PIN</b> shown on your room's camera page. After that you can ask where things are.</p>
-      <form id="gate-pinform" class="pinform">
-        <input id="gate-camid" class="camid" autocomplete="off" autocapitalize="off" placeholder="Camera ID, e.g. 4bff35aa" aria-label="Camera ID">
-        <input id="gate-pin" class="pin" type="password" inputmode="numeric" maxlength="6" placeholder="PIN" aria-label="PIN">
-        <button>Connect</button>
-      </form>
-      <details class="small-details">
-        <summary>Or paste a room link</summary>
-        <form id="gate-keyform" style="margin-top:8px"><input id="gate-roomkey" type="password" placeholder="Room link or key" aria-label="Room link or key"><button>Connect</button></form>
-      </details>
-      <p class="meta" id="gatemsg"></p>
-    </section>
-  </div>
-
-  <!-- ============ Shown only after a room is connected ============ -->
-  <div id="app" hidden>
-  <nav class="tabs" aria-label="Pages">
-    <button type="button" class="active" data-tab="find">Find</button>
-    <button type="button" data-tab="rooms">Rooms</button>
-    <button type="button" data-tab="storage">Storage</button>
-  </nav>
-
-  <!-- ============ Tab 1: Find ============ -->
-  <div id="tab-find">
-    <main class="steps">
-      <section class="panel chat" id="chat">
-        <h2 class="step-title">Ask where-is-it</h2>
-        <!-- old messages scroll up inside this box; the question box stays at the bottom -->
-        <div class="log" id="log" aria-live="polite"></div>
-        <div class="quick" id="quick"></div>
-        <form id="ask">
-          <input id="question" autocomplete="off" placeholder="Where are my glasses?" aria-label="Question">
-          <button type="submit">Ask</button>
-        </form>
+    <div class="sidebar-body">
+      <button type="button" class="nav-item nav-new" id="new-search" data-tip="New search" disabled>
+        <svg class="i" aria-hidden="true"><use href="#i-plus"/></svg><span class="nav-label">New search</span>
+      </button>
+      <nav aria-label="Pages">
+        <button type="button" class="nav-item active" data-tab="find" data-tip="Find" aria-current="page">
+          <svg class="i" aria-hidden="true"><use href="#i-search"/></svg><span class="nav-label">Find</span>
+        </button>
+        <button type="button" class="nav-item" data-tab="rooms" data-tip="Rooms">
+          <svg class="i" aria-hidden="true"><use href="#i-home"/></svg><span class="nav-label">Rooms</span>
+        </button>
+        <a class="nav-item" href="zones" data-tip="Room zones">
+          <svg class="i" aria-hidden="true"><use href="#i-zones"/></svg><span class="nav-label">Room zones</span>
+        </a>
+        <a class="nav-item" href="camera" data-tip="Camera setup">
+          <svg class="i" aria-hidden="true"><use href="#i-camera"/></svg><span class="nav-label">Camera setup</span>
+        </a>
+      </nav>
+      <section class="nav-section" id="recent" aria-labelledby="recent-title">
+        <div class="nav-section-head">
+          <h2 class="nav-section-title" id="recent-title">Recent searches</h2>
+          <button type="button" class="link-btn" id="recent-clear" hidden>Clear</button>
+        </div>
+        <ul class="recent-list" id="recent-list"></ul>
+        <p class="recent-empty" id="recent-empty">No searches yet. Questions you ask in this room will appear here.</p>
       </section>
+    </div>
+    <div class="sidebar-foot">
+      <button type="button" class="nav-item" id="menu-btn" data-tip="Settings" aria-haspopup="dialog">
+        <svg class="i" aria-hidden="true"><use href="#i-gear"/></svg><span class="nav-label">Settings</span>
+      </button>
+    </div>
+  </aside>
+  <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+
+  <div class="main">
+    <header class="topbar" id="topbar">
+      <div class="topbar-left">
+        <button type="button" class="icon-btn mobile-only" id="sidebar-open" aria-label="Open menu" aria-controls="sidebar" aria-expanded="false">
+          <svg class="i" aria-hidden="true"><use href="#i-menu"/></svg>
+        </button>
+        <a class="brand mobile-only" href="./" aria-label="where-is-it AI">
+          <svg class="logo" aria-hidden="true"><use href="#logo"/></svg>
+          <span class="wordmark" aria-hidden="true">where<span class="dash">-</span>is<span class="dash">-</span>it <span class="ai">AI</span></span>
+        </a>
+      </div>
+      <div class="topbar-right">
+        <span class="status-chip" id="room-status" hidden><span class="dot" aria-hidden="true"></span><span id="room-status-text"></span></span>
+        <label class="room-pick" id="roompick-wrap">
+          <span class="visually-hidden">Room</span>
+          <svg class="i" aria-hidden="true"><use href="#i-home"/></svg>
+          <select class="select" id="roompick" aria-label="Choose a room"></select>
+        </label>
+      </div>
+    </header>
+
+    <main class="content" id="main" tabindex="-1">
+      <!-- ============ No room yet: connect one ============ -->
+      <div class="connect" id="gate" hidden>
+        <div class="card connect-card">
+          <div class="connect-mark"><svg class="logo" aria-hidden="true"><use href="#logo"/></svg></div>
+          <h1 class="page-title">Connect your room</h1>
+          <p class="page-sub">Enter the <b>camera ID</b> and <b>PIN</b> shown on your room's camera page. Then you can ask where things are.</p>
+          <form id="gate-pinform" class="stack" style="margin-top: var(--space-6)" novalidate>
+            <div class="field-row">
+              <div class="field">
+                <label class="field-label" for="gate-camid">Camera ID</label>
+                <input class="input camid" id="gate-camid" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="e.g. 4bff35aa">
+              </div>
+              <div class="field narrow">
+                <label class="field-label" for="gate-pin">PIN</label>
+                <input class="input pin" id="gate-pin" type="password" inputmode="numeric" maxlength="6" placeholder="4–6 digits" autocomplete="off">
+              </div>
+            </div>
+            <button class="btn btn-primary btn-block" type="submit"><span class="btn-label">Connect</span></button>
+            <p class="alert" id="gatemsg" role="alert"></p>
+          </form>
+          <details class="disclosure">
+            <summary>Have a room link instead?</summary>
+            <div class="disclosure-body">
+              <form id="gate-keyform" class="inline-form">
+                <label class="visually-hidden" for="gate-roomkey">Room link or key</label>
+                <input class="input" id="gate-roomkey" type="password" placeholder="Paste the room link">
+                <button class="btn btn-secondary" type="submit">Connect</button>
+              </form>
+            </div>
+          </details>
+          <p class="privacy-note"><svg class="i" aria-hidden="true"><use href="#i-shield"/></svg><span>Each room is private. Only phones with its camera ID and PIN, or its room link, can see its records. <a href="#privacy">Privacy Policy</a> · <a href="#terms">Terms of Use</a></span></p>
+        </div>
+      </div>
+
+      <!-- ============ Connected ============ -->
+      <div id="app" hidden>
+        <!-- Find -->
+        <div id="tab-find" class="find">
+          <section class="find-intro" id="find-intro" aria-labelledby="find-title">
+            <div class="intro-mark"><svg class="logo" aria-hidden="true"><use href="#logo"/></svg></div>
+            <h1 class="find-title" id="find-title">Lost something?</h1>
+            <p class="find-sub" id="subtitle">Find where your items were last seen.</p>
+            <p class="find-room" id="find-room"></p>
+          </section>
+
+          <section class="thread" id="chat" aria-label="Questions and answers">
+            <div class="log" id="log" aria-live="polite"></div>
+          </section>
+
+          <div class="composer-wrap">
+            <form id="ask" class="composer" role="search">
+              <svg class="i" aria-hidden="true"><use href="#i-search"/></svg>
+              <label class="visually-hidden" for="question">Ask about an item</label>
+              <input id="question" autocomplete="off" enterkeyhint="search" placeholder="Ask about an item, e.g. Where are my glasses?">
+              <button type="button" class="talk" id="talk-toggle" aria-pressed="false" hidden></button>
+              <button type="submit" class="btn btn-primary ask-btn" id="ask-btn"><span class="btn-label">Ask</span></button>
+            </form>
+            <p class="voice-msg" id="voicemsg" aria-live="polite"></p>
+            <div class="quick" id="quick" role="group" aria-label="Quick questions"></div>
+          </div>
+
+          <ul class="promises" aria-label="How answers work">
+            <li class="promise"><svg class="i" aria-hidden="true"><use href="#i-eye"/></svg>
+              <div><p class="promise-title">Based on camera records</p><p class="promise-text">If an item wasn't recorded, it tells you instead of guessing. Unconfirmed sightings are labelled.</p></div></li>
+            <li class="promise"><svg class="i" aria-hidden="true"><use href="#i-shield"/></svg>
+              <div><p class="promise-title">Your room stays private</p><p class="promise-text">Only phones with your camera ID and PIN can see this room's records.</p></div></li>
+            <li class="promise"><svg class="i" aria-hidden="true"><use href="#i-clock"/></svg>
+              <div><p class="promise-title">Old records go away</p><p class="promise-text">Records are deleted automatically after a set time, and you can delete them any time.</p></div></li>
+          </ul>
+
+          <p class="legal-links"><a href="#privacy">Privacy Policy</a> · <a href="#terms">Terms of Use</a></p>
+
+          <!-- No language switch: the conversation follows whatever you speak (Korean or English). This hidden
+               value only picks the greeting and the voice labels, from the browser's language. -->
+          <select id="voice-lang" hidden aria-hidden="true">
+            <option value="en-US">English</option>
+            <option value="ko-KR">한국어</option>
+          </select>
+        </div>
+
+        <!-- Rooms -->
+        <div id="tab-rooms" class="page" hidden>
+          <div class="page-head">
+            <h1 class="page-title">Rooms</h1>
+            <p class="page-sub">Rooms saved on this device. Switch to change the room you ask about.</p>
+          </div>
+          <section class="card" aria-labelledby="rooms-list-title">
+            <h2 class="visually-hidden" id="rooms-list-title">Saved rooms</h2>
+            <ul class="room-list" id="roomlist"></ul>
+          </section>
+          <section class="card" aria-labelledby="add-room-title">
+            <h2 class="card-title" id="add-room-title">Add a room</h2>
+            <p class="card-sub">Enter the camera ID and PIN shown on that room's camera page.</p>
+            <form id="pinform" class="stack" style="margin-top: var(--space-5)" novalidate>
+              <div class="field-row">
+                <div class="field">
+                  <label class="field-label" for="camid">Camera ID</label>
+                  <input class="input camid" id="camid" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="e.g. 4bff35aa">
+                </div>
+                <div class="field narrow">
+                  <label class="field-label" for="pin">PIN</label>
+                  <input class="input pin" id="pin" type="password" inputmode="numeric" maxlength="6" placeholder="4–6 digits" autocomplete="off">
+                </div>
+              </div>
+              <div><button class="btn btn-primary" type="submit"><span class="btn-label">Add room</span></button></div>
+              <p class="alert" id="setmsg" role="alert"></p>
+            </form>
+            <details class="disclosure">
+              <summary>Have a room link instead?</summary>
+              <div class="disclosure-body">
+                <form id="keyform" class="inline-form">
+                  <label class="visually-hidden" for="roomkey">Room link or key</label>
+                  <input class="input" id="roomkey" type="password" placeholder="Paste the room link">
+                  <button class="btn btn-secondary" type="submit">Add</button>
+                </form>
+              </div>
+            </details>
+          </section>
+        </div>
+      </div>
+      <!-- ============ Privacy Policy / Terms of Use (/#privacy, /#terms) ============
+           Every statement here is based on the app's code (app/main.py, app/db.py, app/gemini_detector.py,
+           app/voice.py, app/live.py, app/rag.py, the static pages) and the deployment's config.yaml:
+           retention_days 30, save_frames false, Gemini API on a paid plan. Update it when any of these change. -->
+      <div id="legal" class="page legal" hidden>
+        <div class="legal-top">
+          <div class="legal-tabs" role="tablist" aria-label="Document">
+            <a class="legal-tab" href="#privacy" id="lt-privacy" role="tab">Privacy Policy</a>
+            <a class="legal-tab" href="#terms" id="lt-terms" role="tab">Terms of Use</a>
+          </div>
+          <div class="legal-actions">
+            <div class="legal-lang" role="group" aria-label="Language">
+              <button type="button" class="legal-lang-btn" data-lang="en" lang="en">English</button>
+              <button type="button" class="legal-lang-btn" data-lang="ko" lang="ko">한국어</button>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" id="legal-close"><svg class="i" aria-hidden="true"><use href="#i-close"/></svg><span id="legal-close-label">Close</span></button>
+          </div>
+        </div>
+
+        <!-- ===================== PRIVACY POLICY — English ===================== -->
+        <article class="legal-doc" data-doc="privacy" data-lang="en" lang="en">
+          <h1 class="page-title">Privacy Policy</h1>
+          <p class="legal-meta">Version 1.1 · Effective 30 November 2026</p>
+
+          <h2>1. Introduction</h2>
+          <p>where-is-it AI helps you find everyday belongings. A camera you set up takes photos of a space you choose, an AI service recognises the items in them, and you can ask where an item was last seen. The service is operated by the where-is-it AI project team : Oilil7 (Ajou University). This policy explains what the app collects, how it is used, who it is shared with, how long it is kept, and how you can delete it.</p>
+
+          <h2>2. Information collected</h2>
+          <ul>
+            <li><b>Camera photos</b> — still photos taken by your camera device at the interval you choose (every 10 seconds to every 15 minutes) while the camera is on.</li>
+            <li><b>Item records</b> made from those photos — the item's name, a short description (colour, size, shape), where it was in words (for example “on the desk”), its position in the photo, how sure the AI was, and the time.</li>
+            <li><b>Room details</b> — the room name you choose, the camera ID, when the camera was added, when the last photo arrived, and the photo interval.</li>
+            <li><b>Access credentials</b> — your PIN, the camera's secret token and room keys. The server stores these only in hashed form.</li>
+            <li><b>Test photos</b> — full-quality photos you save on purpose with “Save test photo”.</li>
+            <li><b>Room zones</b> — names, wording and outlines of areas you draw on the Room zones page.</li>
+            <li><b>Questions</b> — what you type or say is sent to the server to be answered. Questions and answers are not saved in the server's database. One exception: when you answer a “Did you mean…?” question, the server remembers that answer for your room (for example that “desk” means “table”).</li>
+            <li><b>Technical logs</b> — like most web servers, the server can log each request (IP address, time and the address requested). It does not log your questions, photos or audio.</li>
+          </ul>
+
+          <h2>3. Camera images</h2>
+          <dl class="legal-dl">
+            <dt>Captured</dt><dd>While the camera is on, the camera device takes one still photo at each interval. The live preview stays on the device and is not recorded.</dd>
+            <dt>Transmitted</dt><dd>Each photo is sent to this app's server. When the site is opened with <b>https://</b>, the connection is encrypted.</dd>
+            <dt>Processed</dt><dd>The server sends the photo, together with up to four zoomed-in sections of it, to Google's Gemini AI service to recognise the items in it.</dd>
+            <dt>Retained</dt><dd>Regular camera photos are not saved: after they are analysed, only the item records are kept. Test photos you save on purpose are kept on the server until the camera is removed.</dd>
+            <dt>Item records stored</dt><dd>Item records are kept for 30 days (see Data retention).</dd>
+          </dl>
+          <p>A home or CCTV camera connected through the where-is-it camera program on a computer sends photos in the same way.</p>
+          <p>The app is designed to record belongings, not people. It does not store people as items, but a photo sent for analysis shows whatever is in view, including any person in it.</p>
+
+          <h2>4. Microphone and voice</h2>
+          <p>The microphone is used only after you start a voice conversation with the sound-wave button. Typed search never uses it.</p>
+          <ul>
+            <li><b>Live conversation</b> (when the server offers it): your voice streams from your browser through this app's server to Google Gemini, which answers by voice.</li>
+            <li><b>Otherwise</b>: your browser's own speech recognition is used (provided by the browser maker, for example Google in Chrome or Apple in Safari, under their own policies), or a short recording is sent through this app's server to Google Gemini to be written down.</li>
+            <li><b>Spoken answers</b>: the answer text is sent to Google Gemini to produce speech.</li>
+          </ul>
+          <p>This app does not save recordings of your voice or transcripts. The words of a conversation appear in the chat on your screen only. Spoken answers (the app's own voice, not yours) may be kept for a short time in the server's memory and in your browser's cache, so the same answer isn't generated twice. They are cleared when the server restarts or the browser cache expires (about an hour).</p>
+
+          <h2>5. AI service providers and other third parties</h2>
+          <p>The app uses <b>Google Gemini API</b> (Google LLC, United States) to recognise items, write some answers and handle voice. Information is sent each time one of these features is used, over an encrypted connection, and may be processed on Google's servers outside Korea (cross-border transfer):</p>
+          <ul>
+            <li>camera photos and zoomed-in sections of them;</li>
+            <li>your question together with the related item records, when the AI-written answer feature is used;</li>
+            <li>voice audio, and answer text to be spoken.</li>
+          </ul>
+          <p>This deployment uses Gemini on a paid plan. Under Google's terms for paid services, Google does not use these prompts and responses to improve its products. Google may keep them for a limited time to detect abuse, as its terms describe: <a href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noopener">Gemini API Additional Terms of Service</a>.</p>
+          <p>The server itself may run with a cloud hosting provider. The app does not sell information, show advertising, or use analytics or tracking cookies.</p>
+
+          <h2>6. Why the information is used</h2>
+          <ul>
+            <li>To record where your belongings were seen and answer your questions about them.</li>
+            <li>To keep each room private: only people with its camera ID and PIN, or its room link, can see it.</li>
+            <li>To prevent misuse, for example limiting wrong PIN and invite-code attempts.</li>
+          </ul>
+
+          <h2>7. Data storage</h2>
+          <p>Records are stored in a database on the app's server, separately for each room. Credentials are stored only as hashes. Test photos are stored as files on the server.</p>
+
+          <h2>8. Data retention</h2>
+          <ul>
+            <li><b>Item records</b>: deleted automatically once they are older than 30 days. The clean-up runs while the server is processing new photos, so records can stay slightly longer if no camera is sending photos.</li>
+            <li><b>Regular camera photos</b>: not kept after analysis.</li>
+            <li><b>Test photos, room zones and room details</b>: kept until the camera is removed.</li>
+            <li><b>“Did you mean…?” answers</b>: kept until you delete the room's history or remove the camera.</li>
+            <li><b>Information in your browser</b> (see Local browser storage): kept until you remove it.</li>
+            <li><b>Server request logs</b>: kept according to the server's hosting setup.</li>
+          </ul>
+
+          <h2>9. Room access and security</h2>
+          <ul>
+            <li>Setting up a camera needs an invite code from the server operator.</li>
+            <li>A phone connects to a room with its camera ID and PIN, or with its room link. Five wrong PINs lock that camera ID for 15 minutes.</li>
+            <li>Each room's records are kept separate and are only shown to that room.</li>
+            <li>Anyone who has a room link can see that room, so share it carefully. You can make a new link at any time; the old one then stops working.</li>
+            <li>The camera device keeps its PIN and keys in its browser so the camera page can show them. Keep that device and its screen secure.</li>
+          </ul>
+          <p>No system is perfectly secure. Use the site over https:// and keep your PIN private.</p>
+
+          <h2>10. Local browser storage</h2>
+          <p>The app saves some settings in your browser's local storage. It does not use cookies.</p>
+          <ul>
+            <li><b>On a camera device</b>: the camera's token, room key, camera ID, room name and PIN; the photo interval and chosen camera; whether the setup guide was hidden and the camera notice was shown; your theme; and the date and policy version of your monitoring consent.</li>
+            <li><b>On a phone or computer used to ask</b>: saved rooms (names, camera IDs and room keys), the current room, up to 8 recent questions per room (question text only, never answers), your theme, voice, layout and policy-language choices, and whether you have seen the microphone notice.</li>
+          </ul>
+
+          <h2>11. Deleting your information</h2>
+          <ul>
+            <li><b>Delete this room's history</b> (Settings): deletes the room's item records, photo records and “Did you mean…?” answers, and the recent searches on that device. It does not delete test photos.</li>
+            <li><b>Remove camera</b> (camera settings): deletes the camera and everything stored for it on the server — records, zones, test photos and connections.</li>
+            <li><b>Remove a room</b> (Rooms) or <b>Clear</b> recent searches: removes them from that device only.</li>
+            <li>Clearing your browser's site data removes everything the app saved in that browser.</li>
+          </ul>
+
+          <h2>12. Your rights</h2>
+          <p>You can ask to see, correct or delete your personal information, ask us to stop processing it, or withdraw your consent. You can withdraw monitoring consent at any time with <b>Withdraw consent</b> in the camera settings: the camera stops and won't start again until you agree again. Records already saved stay until you delete the room's history or remove the camera. A person who may appear in a camera's view can contact the camera's owner or us. Contact us using the details below and we will respond without undue delay.</p>
+
+          <h2>13. Contact</h2>
+          <p>where-is-it AI project team : Oilil7, Ajou University<br>
+            <a href="mailto:duhocducviet123@ajou.ac.kr">duhocducviet123@ajou.ac.kr</a> · <a href="mailto:sywlae01@ajou.ac.kr">sywlae01@ajou.ac.kr</a> · <a href="mailto:suwai181105@ajou.ac.kr">suwai181105@ajou.ac.kr</a></p>
+
+          <h2>14. Version and changes</h2>
+          <p>Version 1.1, effective 30 November 2026. When this policy changes, the version and date above change, and camera devices ask for consent again before their next start.</p>
+          <div class="legal-done"><button type="button" class="btn btn-primary legal-exit">Done reading</button></div>
+        </article>
+
+        <!-- ===================== 개인정보 처리방침 — 한국어 ===================== -->
+        <article class="legal-doc" data-doc="privacy" data-lang="ko" lang="ko">
+          <h1 class="page-title">개인정보 처리방침</h1>
+          <p class="legal-meta">버전 1.1 · 시행일 2026년 11월 30일</p>
+
+          <h2>1. 소개</h2>
+          <p>where-is-it AI는 일상 물건을 찾도록 돕는 서비스입니다. 사용자가 설치한 카메라가 지정한 공간의 사진을 찍고, AI 서비스가 사진 속 물건을 인식하며, 사용자는 물건이 마지막으로 어디에서 보였는지 물어볼 수 있습니다. 이 서비스는 where-is-it AI 프로젝트 팀 Oilil7(아주대학교)이 운영합니다. 이 방침은 앱이 어떤 정보를 수집하고, 어떻게 이용하며, 누구에게 제공하고, 얼마나 보관하며, 어떻게 삭제할 수 있는지 설명합니다.</p>
+
+          <h2>2. 수집하는 정보</h2>
+          <ul>
+            <li><b>카메라 사진</b> — 카메라가 켜져 있는 동안 사용자가 고른 간격(10초~15분)마다 카메라 기기가 찍는 사진.</li>
+            <li><b>물건 기록</b> — 사진에서 만든 정보: 물건 이름, 짧은 설명(색, 크기, 모양), 위치 설명(예: “책상 위”), 사진 속 위치, AI의 확신도, 시각.</li>
+            <li><b>방 정보</b> — 사용자가 정한 방 이름, 카메라 ID, 카메라 등록 시각, 마지막 사진 수신 시각, 촬영 간격.</li>
+            <li><b>접속 정보</b> — PIN, 카메라 비밀 토큰, 방 키. 서버는 이를 해시 형태로만 저장합니다.</li>
+            <li><b>테스트 사진</b> — “테스트 사진 저장”으로 직접 저장한 원본 화질 사진.</li>
+            <li><b>방 구역</b> — 방 구역 페이지에서 그린 구역의 이름, 표현, 모양.</li>
+            <li><b>질문</b> — 입력하거나 말한 질문은 답변을 위해 서버로 전송됩니다. 질문과 답변은 서버 데이터베이스에 저장되지 않습니다. 예외: “혹시 …를 말씀하신 건가요?”라는 질문에 답하면, 그 답(예: “책상”은 “탁자”라는 뜻)을 해당 방에 기억합니다.</li>
+            <li><b>기술 로그</b> — 일반적인 웹 서버처럼 요청마다 IP 주소, 시각, 요청한 주소가 기록될 수 있습니다. 질문, 사진, 음성은 로그에 남기지 않습니다.</li>
+          </ul>
+
+          <h2>3. 카메라 영상 처리</h2>
+          <dl class="legal-dl">
+            <dt>촬영</dt><dd>카메라가 켜져 있는 동안 정해진 간격마다 정지 사진 한 장을 찍습니다. 실시간 미리보기는 기기에만 표시되며 녹화되지 않습니다.</dd>
+            <dt>전송</dt><dd>각 사진은 이 앱의 서버로 전송됩니다. <b>https://</b> 주소로 접속하면 연결이 암호화됩니다.</dd>
+            <dt>처리</dt><dd>서버는 사진과 그 사진을 확대한 부분(최대 4개)을 Google의 Gemini AI 서비스로 보내 물건을 인식합니다.</dd>
+            <dt>보관</dt><dd>일반 카메라 사진은 저장하지 않습니다. 분석 후에는 물건 기록만 남습니다. 직접 저장한 테스트 사진은 카메라를 삭제할 때까지 서버에 보관됩니다.</dd>
+            <dt>물건 기록 저장</dt><dd>물건 기록은 30일 동안 보관됩니다(보유 기간 참고).</dd>
+          </dl>
+          <p>컴퓨터의 where-is-it 카메라 프로그램으로 연결한 가정용·CCTV 카메라도 같은 방식으로 사진을 보냅니다.</p>
+          <p>이 앱은 사람이 아닌 물건을 기록하도록 만들어졌습니다. 사람을 물건으로 저장하지 않지만, 분석을 위해 전송되는 사진에는 화면에 보이는 모든 것이, 사람도 포함하여, 담길 수 있습니다.</p>
+
+          <h2>4. 마이크와 음성</h2>
+          <p>마이크는 음파 버튼으로 음성 대화를 시작했을 때만 사용합니다. 입력 검색은 마이크를 사용하지 않습니다.</p>
+          <ul>
+            <li><b>실시간 대화</b>(서버가 지원하는 경우): 음성이 브라우저에서 이 앱의 서버를 거쳐 Google Gemini로 전송되고, Gemini가 음성으로 답합니다.</li>
+            <li><b>그 외의 경우</b>: 브라우저 자체 음성 인식(브라우저 회사가 제공, 예: Chrome은 Google, Safari는 Apple — 각 회사의 방침 적용)을 사용하거나, 짧은 녹음을 이 앱의 서버를 거쳐 Google Gemini로 보내 글로 바꿉니다.</li>
+            <li><b>음성 답변</b>: 답변 글을 Google Gemini로 보내 음성으로 만듭니다.</li>
+          </ul>
+          <p>이 앱은 사용자의 음성 녹음이나 대화 내용을 저장하지 않습니다. 대화 내용은 사용자 화면의 채팅에만 표시됩니다. 음성 답변(사용자의 목소리가 아닌 앱의 목소리)은 같은 답변을 다시 만들지 않도록 서버 메모리와 브라우저 캐시에 잠시 남을 수 있으며, 서버가 다시 시작되거나 브라우저 캐시가 만료되면(약 1시간) 지워집니다.</p>
+
+          <h2>5. AI 서비스 제공자 및 제3자 (개인정보 국외 이전)</h2>
+          <p>이 앱은 물건 인식, 일부 답변 작성, 음성 처리를 위해 <b>Google Gemini API</b>(Google LLC, 미국)를 이용합니다. 아래 정보는 해당 기능을 사용할 때마다 암호화된 연결로 전송되며, 한국 밖의 Google 서버에서 처리될 수 있습니다.</p>
+          <ul>
+            <li>카메라 사진과 그 확대 부분</li>
+            <li>AI가 작성하는 답변 기능을 사용할 때, 질문과 관련 물건 기록</li>
+            <li>음성, 그리고 음성으로 바꿀 답변 글</li>
+          </ul>
+          <p>이 서비스는 Gemini 유료 요금제를 사용합니다. Google의 유료 서비스 약관에 따르면 Google은 이 요청과 응답을 제품 개선에 사용하지 않습니다. 다만 약관에 따라 악용 방지를 위해 일정 기간 보관할 수 있습니다: <a href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noopener">Gemini API 추가 서비스 약관</a>.</p>
+          <p>서버는 클라우드 호스팅 업체에서 운영될 수 있습니다. 이 앱은 정보를 판매하지 않으며, 광고, 분석 도구, 추적 쿠키를 사용하지 않습니다.</p>
+
+          <h2>6. 이용 목적</h2>
+          <ul>
+            <li>물건이 보인 위치를 기록하고 물건에 대한 질문에 답하기 위해</li>
+            <li>각 방을 비공개로 유지하기 위해: 카메라 ID와 PIN, 또는 방 링크가 있는 사람만 볼 수 있습니다.</li>
+            <li>잘못된 PIN·초대 코드 시도를 제한하는 등 오용을 막기 위해</li>
+          </ul>
+
+          <h2>7. 저장</h2>
+          <p>기록은 앱 서버의 데이터베이스에 방마다 따로 저장됩니다. 접속 정보는 해시 형태로만 저장됩니다. 테스트 사진은 서버에 파일로 저장됩니다.</p>
+
+          <h2>8. 보유 기간 및 파기</h2>
+          <ul>
+            <li><b>물건 기록</b>: 30일이 지나면 자동으로 삭제됩니다. 삭제는 서버가 새 사진을 처리할 때 실행되므로, 사진을 보내는 카메라가 없으면 조금 더 오래 남을 수 있습니다.</li>
+            <li><b>일반 카메라 사진</b>: 분석 후 보관하지 않습니다.</li>
+            <li><b>테스트 사진, 방 구역, 방 정보</b>: 카메라를 삭제할 때까지 보관합니다.</li>
+            <li><b>“혹시 …를 말씀하신 건가요?” 답변</b>: 방 기록을 삭제하거나 카메라를 삭제할 때까지 보관합니다.</li>
+            <li><b>브라우저에 저장된 정보</b>(브라우저 저장소 참고): 직접 지울 때까지 보관됩니다.</li>
+            <li><b>서버 요청 로그</b>: 서버 호스팅 설정에 따라 보관됩니다.</li>
+          </ul>
+
+          <h2>9. 방 접근과 보안</h2>
+          <ul>
+            <li>카메라를 설정하려면 서버 운영자가 준 초대 코드가 필요합니다.</li>
+            <li>휴대폰은 카메라 ID와 PIN, 또는 방 링크로 방에 연결합니다. PIN을 5번 틀리면 해당 카메라 ID가 15분 동안 잠깁니다.</li>
+            <li>각 방의 기록은 따로 보관되며 그 방에만 표시됩니다.</li>
+            <li>방 링크가 있는 사람은 누구나 그 방을 볼 수 있으니 조심해서 공유하세요. 언제든 새 링크를 만들 수 있으며, 그러면 이전 링크는 작동하지 않습니다.</li>
+            <li>카메라 기기는 카메라 페이지에 표시하기 위해 PIN과 키를 브라우저에 저장합니다. 카메라 기기와 화면을 안전하게 관리하세요.</li>
+          </ul>
+          <p>완벽하게 안전한 시스템은 없습니다. https:// 주소로 접속하고 PIN을 비밀로 유지하세요.</p>
+
+          <h2>10. 브라우저 저장소</h2>
+          <p>앱은 일부 설정을 브라우저의 로컬 저장소에 저장합니다. 쿠키는 사용하지 않습니다.</p>
+          <ul>
+            <li><b>카메라 기기</b>: 카메라 토큰, 방 키, 카메라 ID, 방 이름, PIN, 촬영 간격과 선택한 카메라, 설정 안내 숨김 여부와 카메라 안내 확인 여부, 테마, 촬영 동의 날짜와 방침 버전</li>
+            <li><b>질문하는 휴대폰·컴퓨터</b>: 저장된 방(이름, 카메라 ID, 방 키), 현재 방, 방별 최근 질문 최대 8개(질문 글만, 답변은 저장하지 않음), 테마·음성·화면·방침 언어 설정, 마이크 안내 확인 여부</li>
+          </ul>
+
+          <h2>11. 정보 삭제</h2>
+          <ul>
+            <li><b>이 방의 기록 삭제</b>(설정): 방의 물건 기록, 사진 기록, “혹시 …” 답변과 해당 기기의 최근 검색을 삭제합니다. 테스트 사진은 삭제하지 않습니다.</li>
+            <li><b>카메라 삭제</b>(카메라 설정): 카메라와 서버에 저장된 모든 것(기록, 구역, 테스트 사진, 연결)을 삭제합니다.</li>
+            <li><b>방 제거</b>(방 목록) 또는 최근 검색 <b>지우기</b>: 해당 기기에서만 제거합니다.</li>
+            <li>브라우저의 사이트 데이터를 지우면 앱이 그 브라우저에 저장한 모든 정보가 삭제됩니다.</li>
+          </ul>
+
+          <h2>12. 정보주체의 권리</h2>
+          <p>개인정보의 열람, 정정, 삭제, 처리 정지를 요청하거나 동의를 철회할 수 있습니다. 촬영 동의는 언제든 카메라 설정의 <b>동의 철회</b>로 철회할 수 있습니다. 그러면 카메라가 멈추고, 다시 동의할 때까지 시작되지 않습니다. 이미 저장된 기록은 방 기록을 삭제하거나 카메라를 삭제할 때까지 남습니다. 카메라에 찍힐 수 있는 사람은 카메라 소유자나 저희에게 연락할 수 있습니다. 아래 연락처로 문의하시면 지체 없이 답변드리겠습니다.</p>
+
+          <h2>13. 연락처</h2>
+          <p>where-is-it AI 프로젝트 팀 Oilil7, 아주대학교<br>
+            <a href="mailto:duhocducviet123@ajou.ac.kr">duhocducviet123@ajou.ac.kr</a> · <a href="mailto:sywlae01@ajou.ac.kr">sywlae01@ajou.ac.kr</a> · <a href="mailto:suwai181105@ajou.ac.kr">suwai181105@ajou.ac.kr</a></p>
+
+          <h2>14. 버전 및 변경</h2>
+          <p>버전 1.1, 2026년 11월 30일 시행. 이 방침이 바뀌면 위의 버전과 날짜가 바뀌며, 카메라 기기는 다음 시작 전에 동의를 다시 요청합니다.</p>
+          <div class="legal-done"><button type="button" class="btn btn-primary legal-exit">다 읽었어요</button></div>
+        </article>
+
+        <!-- ===================== TERMS OF USE — English ===================== -->
+        <article class="legal-doc" data-doc="terms" data-lang="en" lang="en">
+          <h1 class="page-title">Terms of Use</h1>
+          <p class="legal-meta">Version 1.1 · Effective 30 November 2026</p>
+
+          <h2>1. What where-is-it AI does</h2>
+          <p>where-is-it AI records where a camera you set up has seen your everyday belongings, and answers questions about them. It is operated by the where-is-it AI project team : Oilil7 (Ajou University). By setting up a camera or using the app, you agree to these terms and to the <a href="#privacy">Privacy Policy</a>.</p>
+
+          <h2>2. Acceptable use</h2>
+          <ul>
+            <li>Use the app only to help find your own belongings or belongings you are allowed to look after.</li>
+            <li>Do not use it to watch, track or identify people, or to record anyone secretly.</li>
+            <li>Do not try to access rooms that are not yours, guess PINs, or disrupt the service.</li>
+          </ul>
+
+          <h2>3. Your responsibilities and camera placement</h2>
+          <ul>
+            <li>Only point a camera at a space you are authorised to monitor, such as your own room.</li>
+            <li>Tell people who may appear in the camera's view (housemates, family, visitors) and get their consent where it is required. Your consent does not count as theirs.</li>
+            <li>Avoid places where people expect privacy, such as bathrooms or bedrooms that are not yours, and follow the laws that apply where you are.</li>
+            <li>Stop or remove the camera when monitoring is no longer appropriate.</li>
+          </ul>
+
+          <h2>4. Camera IDs, PINs and room links</h2>
+          <p>Keep your PIN and room links private. Anyone who has them can see your room's records. If a link or PIN may have been shared by mistake, make a new room link or set a new PIN in the camera settings.</p>
+
+          <h2>5. Limits of AI results</h2>
+          <p>Answers describe what the camera recorded. They do not guarantee where an item is now. Items can move after a photo, and the AI can miss items or recognise them wrongly. Answers labelled “possibility” or “last seen” are not confirmed. Check before relying on an answer.</p>
+
+          <h2>6. Service availability</h2>
+          <p>where-is-it AI is a student project. It may be changed, interrupted or stopped at any time, and features that rely on Google Gemini work only while that service is available.</p>
+
+          <h2>7. Deleting data and stopping use</h2>
+          <p>You can stop the camera or withdraw your monitoring consent at any time, delete a room's history in Settings, or remove the camera to delete everything stored for it. See the <a href="#privacy">Privacy Policy</a> for details.</p>
+
+          <h2>8. Contact</h2>
+          <p><a href="mailto:duhocducviet123@ajou.ac.kr">duhocducviet123@ajou.ac.kr</a> · <a href="mailto:sywlae01@ajou.ac.kr">sywlae01@ajou.ac.kr</a> · <a href="mailto:suwai181105@ajou.ac.kr">suwai181105@ajou.ac.kr</a></p>
+          <div class="legal-done"><button type="button" class="btn btn-primary legal-exit">Done reading</button></div>
+        </article>
+
+        <!-- ===================== 이용약관 — 한국어 ===================== -->
+        <article class="legal-doc" data-doc="terms" data-lang="ko" lang="ko">
+          <h1 class="page-title">이용약관</h1>
+          <p class="legal-meta">버전 1.1 · 시행일 2026년 11월 30일</p>
+
+          <h2>1. 서비스 소개</h2>
+          <p>where-is-it AI는 사용자가 설치한 카메라가 일상 물건을 어디에서 보았는지 기록하고, 그에 대한 질문에 답합니다. where-is-it AI 프로젝트 팀 Oilil7(아주대학교)이 운영합니다. 카메라를 설정하거나 앱을 사용하면 이 약관과 <a href="#privacy">개인정보 처리방침</a>에 동의하는 것입니다.</p>
+
+          <h2>2. 허용되는 이용</h2>
+          <ul>
+            <li>자신의 물건이나 관리를 맡은 물건을 찾는 데에만 사용하세요.</li>
+            <li>사람을 감시·추적·식별하거나 몰래 촬영하는 데 사용하지 마세요.</li>
+            <li>자신의 것이 아닌 방에 접근하거나, PIN을 추측하거나, 서비스를 방해하지 마세요.</li>
+          </ul>
+
+          <h2>3. 사용자의 책임과 카메라 설치</h2>
+          <ul>
+            <li>자신의 방처럼 촬영 권한이 있는 공간에만 카메라를 설치하세요.</li>
+            <li>카메라에 찍힐 수 있는 사람(동거인, 가족, 방문자)에게 알리고, 필요한 경우 동의를 받으세요. 사용자 본인의 동의가 그들의 동의를 대신하지 않습니다.</li>
+            <li>욕실이나 다른 사람의 침실처럼 사생활이 기대되는 장소는 피하고, 해당 지역의 법을 지키세요.</li>
+            <li>촬영이 더 이상 적절하지 않으면 카메라를 멈추거나 삭제하세요.</li>
+          </ul>
+
+          <h2>4. 카메라 ID, PIN, 방 링크</h2>
+          <p>PIN과 방 링크를 비밀로 유지하세요. 이를 가진 사람은 누구나 방의 기록을 볼 수 있습니다. 실수로 공유되었다면 카메라 설정에서 새 방 링크를 만들거나 새 PIN을 설정하세요.</p>
+
+          <h2>5. AI 결과의 한계</h2>
+          <p>답변은 카메라가 기록한 내용을 설명할 뿐, 물건이 지금 어디에 있는지 보장하지 않습니다. 사진 이후에 물건이 옮겨졌을 수 있고, AI가 물건을 놓치거나 잘못 인식할 수 있습니다. “가능성”이나 “마지막으로 본 곳”으로 표시된 답변은 확인된 것이 아닙니다. 답변에 의존하기 전에 직접 확인하세요.</p>
+
+          <h2>6. 서비스 제공</h2>
+          <p>where-is-it AI는 학생 프로젝트입니다. 언제든 변경, 중단 또는 종료될 수 있으며, Google Gemini를 이용하는 기능은 해당 서비스가 제공되는 동안에만 작동합니다.</p>
+
+          <h2>7. 데이터 삭제와 이용 중단</h2>
+          <p>언제든 카메라를 멈추거나 촬영 동의를 철회하거나, 설정에서 방 기록을 삭제하거나, 카메라를 삭제하여 저장된 모든 정보를 지울 수 있습니다. 자세한 내용은 <a href="#privacy">개인정보 처리방침</a>을 참고하세요.</p>
+
+          <h2>8. 연락처</h2>
+          <p><a href="mailto:duhocducviet123@ajou.ac.kr">duhocducviet123@ajou.ac.kr</a> · <a href="mailto:sywlae01@ajou.ac.kr">sywlae01@ajou.ac.kr</a> · <a href="mailto:suwai181105@ajou.ac.kr">suwai181105@ajou.ac.kr</a></p>
+          <div class="legal-done"><button type="button" class="btn btn-primary legal-exit">다 읽었어요</button></div>
+        </article>
+      </div>
     </main>
   </div>
-
-  <!-- ============ Tab 2: Rooms ============ -->
-  <div id="tab-rooms" hidden>
-    <section class="panel">
-      <h2 class="step-title">Your rooms</h2>
-      <p class="muted">Rooms saved on this phone. Tap <b>Switch</b> to change the room you are asking about.</p>
-      <ul class="room-list" id="roomlist"></ul>
-    </section>
-
-    <section class="panel">
-      <h2 class="step-title">Add a room</h2>
-      <p class="muted">Enter the <b>camera ID</b> and <b>PIN</b> shown on that room's camera page:</p>
-      <form id="pinform" class="pinform">
-        <input id="camid" class="camid" autocomplete="off" autocapitalize="off" placeholder="Camera ID, e.g. 4bff35aa" aria-label="Camera ID">
-        <input id="pin" class="pin" type="password" inputmode="numeric" maxlength="6" placeholder="PIN" aria-label="PIN">
-        <button>Add</button>
-      </form>
-      <details class="small-details">
-        <summary>Or paste a room link</summary>
-        <form id="keyform" style="margin-top:8px"><input id="roomkey" type="password" placeholder="Room link or key" aria-label="Room link or key"><button>Add</button></form>
-      </details>
-      <p class="meta" id="setmsg"></p>
-    </section>
-  </div>
-
-  <!-- ============ Tab 3: Storage ============ -->
-  <div id="tab-storage" hidden>
-    <section class="panel">
-      <h2 class="step-title">Storage for <span id="storename">no room yet</span></h2>
-      <dl class="stats">
-        <div class="stat"><dt>Photos stored</dt><dd id="st-photos">—</dd></div>
-        <div class="stat"><dt>Last photo</dt><dd id="st-last">—</dd></div>
-        <div class="stat"><dt>Camera added</dt><dd id="st-created">—</dd></div>
-      </dl>
-      <p class="muted">Old records are deleted automatically after the number of days set in <b>config.yaml</b> (<code>retention_days</code>, 30 by default).</p>
-    </section>
-
-    <section class="panel">
-      <h2 class="step-title">Delete records</h2>
-      <p class="muted">This deletes every item record and stored photo of the room above. The camera and its ID + PIN stay, so it keeps working.</p>
-      <div class="buttons">
-        <button type="button" class="ghost danger" id="wipe">Delete this room’s history</button>
-      </div>
-      <p class="meta" id="storemsg"></p>
-    </section>
-  </div>
-  </div><!-- /#app -->
-
-  <section class="promises" aria-label="How the answers work">
-    <div>
-      <h2>It never guesses</h2>
-      <p>If the camera didn't see an item, it says so instead of inventing a place.</p>
-    </div>
-    <div>
-      <h2>Your room stays private</h2>
-      <p>Only phones with your camera ID and PIN can see this room's records.</p>
-    </div>
-    <div>
-      <h2>Old records go away</h2>
-      <p>Item records are deleted automatically after a while, and you can delete them any time.</p>
-    </div>
-  </section>
 </div>
+
+<!-- ============ Settings ============ -->
+<dialog class="dialog settings" id="drawer" aria-labelledby="settings-title">
+  <div class="dialog-head">
+    <h2 class="dialog-title" id="settings-title">Settings</h2>
+    <button type="button" class="icon-btn" id="menu-close" aria-label="Close settings"><svg class="i" aria-hidden="true"><use href="#i-close"/></svg></button>
+  </div>
+  <div class="dialog-body">
+    <section class="set-group" aria-labelledby="sg-pref">
+      <h3 class="set-group-title" id="sg-pref">Preferences</h3>
+      <div class="set-card">
+        <div class="set-row">
+          <div class="set-row-head">
+            <span class="set-row-icon"><svg class="i" aria-hidden="true"><use href="#i-palette"/></svg></span>
+            <div><div class="set-row-title" id="appearance-title">Appearance</div><div class="set-row-desc">Light or dark colours on this device.</div></div>
+          </div>
+          <div class="modes" role="radiogroup" aria-labelledby="appearance-title">
+            <label title="Light mode">
+              <input type="radio" name="theme" value="day">
+              <span class="mode"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path class="rays" d="M12 1.5V4M12 20v2.5M1.5 12H4M20 12h2.5M4.6 4.6l1.7 1.7M17.7 17.7l1.7 1.7M4.6 19.4l1.7-1.7M17.7 6.3l1.7-1.7"/></svg>Light</span>
+            </label>
+            <label title="Dark mode">
+              <input type="radio" name="theme" value="night">
+              <span class="mode"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.6A8.6 8.6 0 1 1 9.4 4a6.9 6.9 0 0 0 10.6 10.6Z"/><path class="sparks" d="M17 2.5v4M15 4.5h4M21.5 8.5v2.4M20.3 9.7h2.4"/></svg>Dark</span>
+            </label>
+          </div>
+        </div>
+        <div class="set-row" id="voice-set">
+          <div class="set-row-head">
+            <span class="set-row-icon"><svg class="i" aria-hidden="true"><use href="#i-wave"/></svg></span>
+            <div><div class="set-row-title" id="voice-title">Voice</div><div class="set-row-desc">The voice that reads answers aloud.</div></div>
+          </div>
+          <!-- the real choice lives in this hidden list (filled from config.yaml); the two icons below set it -->
+          <select id="voice-pick" hidden aria-hidden="true"></select>
+          <div class="modes" role="radiogroup" aria-labelledby="voice-title">
+            <label title="Female voice">
+              <input type="radio" name="voice" data-label="Female" aria-label="Female voice">
+              <span class="mode"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="9.5" r="4.2"/><path class="hair" d="M7.1 9.6C6.8 5.6 9 3.2 12 3.2s5.2 2.4 4.9 6.4c-.1 2.2.4 3.9 1.6 5.1-1.6.4-3 .1-4.1-.8M7.1 9.6c.1 2.2-.4 3.9-1.6 5.1 1.6.4 3 .1 4.1-.8"/><path d="M4.5 21.5c.9-3.6 3.9-5.6 7.5-5.6s6.6 2 7.5 5.6"/></svg>Female</span>
+            </label>
+            <label title="Male voice">
+              <input type="radio" name="voice" data-label="Male" aria-label="Male voice">
+              <span class="mode"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="9.5" r="4.2"/><path class="hair" d="M7.8 8.6c.3-3 2.1-4.6 4.4-4.6 2.4 0 4.1 1.5 4.1 4-1.6.2-3.2-.4-4.4-1.6-.9 1.2-2.4 2-4.1 2.2Z"/><path d="M4.5 21.5c.9-3.6 3.9-5.6 7.5-5.6s6.6 2 7.5 5.6"/></svg>Male</span>
+            </label>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="set-group" aria-labelledby="sg-data">
+      <h3 class="set-group-title" id="sg-data">Privacy and data</h3>
+      <div class="set-card">
+        <div class="set-row stack-row">
+          <div class="set-row-head">
+            <span class="set-row-icon"><svg class="i" aria-hidden="true"><use href="#i-db"/></svg></span>
+            <div><div class="set-row-title">Storage</div><div class="set-row-desc">Room: <b id="storename">no room connected</b></div></div>
+          </div>
+          <dl class="kv">
+            <dt>Photos analysed</dt><dd id="st-photos">—</dd>
+            <dt>Last photo received</dt><dd id="st-last">—</dd>
+            <dt>Camera added</dt><dd id="st-created">—</dd>
+          </dl>
+          <p class="set-row-desc">Item records are deleted automatically after a set number of days, chosen by whoever runs the server.</p>
+        </div>
+        <div class="set-row">
+          <div class="set-row-head">
+            <span class="set-row-icon"><svg class="i" aria-hidden="true"><use href="#i-trash"/></svg></span>
+            <div><div class="set-row-title">Delete this room's history</div><div class="set-row-desc">Removes this room's item records and recent searches. The camera, its ID and PIN, and any saved test photos stay.</div></div>
+          </div>
+          <button type="button" class="btn btn-danger btn-sm" id="wipe" disabled>Delete history</button>
+          <p class="msg" id="storemsg" role="status" style="width:100%"></p>
+        </div>
+      </div>
+    </section>
+
+    <section class="set-group" aria-labelledby="sg-legal">
+      <h3 class="set-group-title" id="sg-legal">Legal and privacy</h3>
+      <div class="set-card">
+        <div class="set-row">
+          <div class="set-row-head">
+            <span class="set-row-icon"><svg class="i" aria-hidden="true"><use href="#i-shield"/></svg></span>
+            <div><div class="set-row-title">Privacy Policy and Terms of Use</div><div class="set-row-desc">What is collected, where it goes, how long it's kept.</div></div>
+          </div>
+          <div style="display:flex; gap: var(--space-4)"><a class="set-link" href="#privacy" data-close-settings>Privacy Policy</a><a class="set-link" href="#terms" data-close-settings>Terms of Use</a></div>
+        </div>
+        <div class="set-row stack-row">
+          <details class="guide">
+            <summary>Camera and microphone permissions</summary>
+            <p style="margin-top: var(--space-2)">Your browser controls these, not this app. The microphone is used only after you start a voice conversation; typed search never needs it. To allow or block access:</p>
+            <ul>
+              <li><b>Chrome / Edge</b>: select the icon left of the address → Site settings (or Permissions) → Camera / Microphone.</li>
+              <li><b>Safari on Mac</b>: Safari menu → Settings for This Website.</li>
+              <li><b>iPhone / iPad</b>: the aA button in the address bar → Website Settings, or the Settings app → Safari.</li>
+              <li><b>Android Chrome</b>: ⋮ → Settings → Site settings.</li>
+            </ul>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <section class="set-group" aria-labelledby="sg-support">
+      <h3 class="set-group-title" id="sg-support">Support</h3>
+      <div class="set-card">
+        <div class="set-row stack-row">
+          <div class="set-row-head">
+            <span class="set-row-icon"><svg class="i" aria-hidden="true"><use href="#i-mail"/></svg></span>
+            <div><div class="set-row-title">Contact us</div><div class="set-row-desc">Questions or feedback? Tap below to write to our team.</div></div>
+          </div>
+          <a class="mail-link" href="mailto:duhocducviet123@ajou.ac.kr,sywlae01@ajou.ac.kr,suwai181105@ajou.ac.kr"><span>duhocducviet123@ajou.ac.kr</span><span>sywlae01@ajou.ac.kr</span><span>suwai181105@ajou.ac.kr</span></a>
+        </div>
+      </div>
+    </section>
+  </div>
+</dialog>
+
+<!-- ============ Notice (permissions: explained once, before the browser asks) ============ -->
+<dialog class="dialog confirm" id="notice" aria-labelledby="notice-title" aria-describedby="notice-text">
+  <form method="dialog" class="confirm-body">
+    <h2 class="confirm-title" id="notice-title"></h2>
+    <div class="notice-text" id="notice-text"></div>
+    <div class="confirm-actions">
+      <button class="btn btn-secondary" value="cancel" id="notice-cancel">Not now</button>
+      <button class="btn btn-primary" value="ok" id="notice-ok">Continue</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- ============ Confirm (destructive actions) ============ -->
+<dialog class="dialog confirm" id="confirm" aria-labelledby="confirm-title" aria-describedby="confirm-text">
+  <form method="dialog" class="confirm-body">
+    <h2 class="confirm-title" id="confirm-title"></h2>
+    <p class="confirm-text" id="confirm-text"></p>
+    <div class="confirm-actions">
+      <button class="btn btn-secondary" value="cancel" id="confirm-cancel">Cancel</button>
+      <button class="btn btn-danger-solid" value="ok" id="confirm-ok">Delete</button>
+    </div>
+  </form>
+</dialog>
 
 <script>
 const $ = (id) => document.getElementById(id);
+const icon = (name, cls = "i") => `<svg class="${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
+const wide = () => window.matchMedia("(min-width: 900px)").matches;
 
-// ---------- Saved rooms (kept in this browser only) ----------
-// Each room looks like: { id: "cda0e7d3", name: "shuaein's room", key: "..." }
+// ---------- storage helpers ----------
 function readStorage(name, fallback) {
   try { return localStorage.getItem(name) || fallback; } catch { return fallback; }
 }
@@ -327,8 +1245,86 @@ function writeStorage(name, value) {
   try { localStorage.setItem(name, value); } catch {}
 }
 
+// ---------- sidebar: collapsible on wide screens, a slide-in menu on phones ----------
+function setCollapsed(on) {
+  document.documentElement.classList.toggle("sb-collapsed", on);
+  $("sidebar-collapse").setAttribute("aria-expanded", String(!on));
+  $("sidebar-collapse").setAttribute("aria-label", on ? "Expand sidebar" : "Collapse sidebar");
+  $("sidebar-collapse").title = on ? "Expand sidebar" : "Collapse sidebar";
+}
+setCollapsed(document.documentElement.classList.contains("sb-collapsed"));
+$("sidebar-collapse").addEventListener("click", () => {
+  const on = !document.documentElement.classList.contains("sb-collapsed");
+  setCollapsed(on); writeStorage("wiia_sidebar", on ? "collapsed" : "expanded");
+});
+let sidebarReturn = null;
+function openSidebar() {
+  sidebarReturn = document.activeElement;
+  document.body.classList.add("sidebar-open");
+  $("sidebar-open").setAttribute("aria-expanded", "true");
+  setTimeout(() => $("sidebar-close").focus(), 50);
+}
+function closeSidebar() {
+  if (!document.body.classList.contains("sidebar-open")) return;
+  document.body.classList.remove("sidebar-open");
+  $("sidebar-open").setAttribute("aria-expanded", "false");
+  (sidebarReturn && document.contains(sidebarReturn) ? sidebarReturn : $("sidebar-open")).focus();
+}
+$("sidebar-open").addEventListener("click", openSidebar);
+$("sidebar-close").addEventListener("click", closeSidebar);
+$("sidebar-backdrop").addEventListener("click", closeSidebar);
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  if (document.body.classList.contains("sidebar-open")) return closeSidebar();
+  if (legalView() && !document.querySelector("dialog[open]")) exitLegal();
+});
+window.matchMedia("(min-width: 900px)").addEventListener("change", (m) => { if (m.matches) closeSidebar(); });
+// the top bar gets a thin line once the page scrolls under it
+$("main").addEventListener("scroll", () => $("topbar").classList.toggle("scrolled", $("main").scrollTop > 4), { passive: true });
+
+// ---------- dialogs ----------
+function openDialog(d) { if (!d.open) d.showModal(); }
+$("notice").addEventListener("click", (e) => { if (e.target.closest("a[href^='#']")) $("notice").close("cancel"); });
+// a click on the dimmed area outside a dialog closes it
+document.querySelectorAll("dialog.dialog").forEach((d) => d.addEventListener("click", (e) => { if (e.target === d) d.close("cancel"); }));
+function confirmAction({ title, text, ok = "Delete" }) {
+  const d = $("confirm");
+  $("confirm-title").textContent = title; $("confirm-text").textContent = text; $("confirm-ok").textContent = ok;
+  openDialog(d);
+  $("confirm-cancel").focus();          // the safe choice has the focus
+  return new Promise((resolve) => d.addEventListener("close", () => resolve(d.returnValue === "ok"), { once: true }));
+}
+
+function noticeAction({ title, html, ok = "Continue" }) {
+  const d = $("notice");
+  $("notice-title").textContent = title; $("notice-text").innerHTML = html; $("notice-ok").textContent = ok;
+  openDialog(d);
+  $("notice-ok").focus();
+  return new Promise((resolve) => d.addEventListener("close", () => resolve(d.returnValue === "ok"), { once: true }));
+}
+
+// ---------- settings ----------
+function openMenu() { closeSidebar(); openDialog($("drawer")); }
+function closeMenu() { if ($("drawer").open) $("drawer").close(); }
+$("menu-btn").addEventListener("click", openMenu);
+$("menu-close").addEventListener("click", closeMenu);
+document.querySelectorAll("[data-close-settings]").forEach((a) => a.addEventListener("click", closeMenu));
+
+// ---------- day / night mode (remembered on this device, shared with the camera page) ----------
+document.querySelectorAll('input[name="theme"]').forEach((r) => {
+  r.checked = r.value === (document.documentElement.dataset.theme || "day");
+  r.addEventListener("change", () => {
+    document.documentElement.dataset.theme = r.value;
+    writeStorage("wiia_theme", r.value);
+  });
+});
+
+// ---------- Saved rooms (kept in this browser only) ----------
+// Each room looks like: { id: "cda0e7d3", name: "shuaein's room", key: "..." }
 let rooms = JSON.parse(readStorage("wiia_rooms", "[]"));
 let roomKey = readStorage("wiia_room", "");   // the room we are using now
+let roomId = "";                              // its camera ID, known once the server has answered
+let roomDev = null;                           // the server's info about it (for the status in the top bar)
 
 function saveRooms() {
   writeStorage("wiia_rooms", JSON.stringify(rooms));
@@ -347,7 +1343,7 @@ function keyFrom(text) {
   return decodeURIComponent(m ? m[1] : String(text)).trim();
 }
 if (location.hash.includes("room=")) {
-  addRoom({ id: "", name: "New room", key: keyFrom(location.hash) });
+  addRoom({ id: "", name: "", key: keyFrom(location.hash) });
   history.replaceState(null, "", location.pathname + location.search);   // keep the key out of the address bar
 }
 
@@ -359,69 +1355,80 @@ function addRoom(room) {
   saveRooms();
 }
 
+function clearThread() {
+  if (typeof talkOn !== "undefined" && talkOn) stopTalk();
+  $("log").innerHTML = "";
+  pending = null;
+}
+
 function switchRoom(key) {
   roomKey = key;
+  roomId = (rooms.find((r) => r.key === key) || {}).id || "";
   saveRooms();
-  $("log").innerHTML = "";   // old answers belong to the old room
+  clearThread();   // old answers belong to the old room
   showTab("find");
+  renderRecent();
   loadAll();
 }
 
-function removeRoom(key) {
-  rooms = rooms.filter((r) => r.key !== key);
-  if (roomKey === key) roomKey = rooms.length ? rooms[0].key : "";
+async function removeRoom(r) {
+  const ok = await confirmAction({ title: `Remove ${roomLabel(r)} from this device?`,
+    text: "This device forgets the room and its recent searches. The camera and its records are not deleted; you can connect again with the camera ID and PIN.",
+    ok: "Remove" });
+  if (!ok) return;
+  if (r.id) clearRecent(r.id);
+  rooms = rooms.filter((x) => x.key !== r.key);
+  if (roomKey === r.key) { roomKey = rooms.length ? rooms[0].key : ""; roomId = rooms.length ? rooms[0].id || "" : ""; clearThread(); }
   saveRooms();
-  $("log").innerHTML = "";
   loadAll();
 }
+
+// a room added by link has no name until the server has answered
+const roomLabel = (r) => (r.name && r.name !== "New room") ? r.name : (r.key === roomKey && connecting ? "Connecting…" : "Unnamed room");
+let connecting = false;
 
 function renderRooms() {
-  // 1. the dropdown in the top bar
+  // 1. the room picker in the top bar
   const pick = $("roompick");
   pick.innerHTML = "";
-  if (rooms.length === 0) pick.append(new Option("No room yet", ""));
-  for (const r of rooms) pick.append(new Option(r.name, r.key, false, r.key === roomKey));
-  pick.append(new Option("+ Add a room…", "add"));
+  if (rooms.length === 0) pick.append(new Option("Connect a room", ""));
+  for (const r of rooms) pick.append(new Option(roomLabel(r), r.key, false, r.key === roomKey));
+  pick.append(new Option("+ Connect another room…", "add"));
 
-  // 2. the list in the Rooms tab
+  // 2. the list on the Rooms page
   const list = $("roomlist");
   list.innerHTML = "";
   if (rooms.length === 0) {
     const li = document.createElement("li");
-    li.className = "muted";
-    li.textContent = "No rooms yet. Add one below.";
+    li.className = "empty";
+    li.innerHTML = icon("home") + "<span>No rooms on this device yet. Add one below.</span>";
     list.append(li);
   }
   for (const r of rooms) {
+    const current = r.key === roomKey;
     const li = document.createElement("li");
-    const name = document.createElement("span");
-    name.className = "room-name";
-    name.textContent = r.name;
-    const id = document.createElement("span");
-    id.className = "room-id";
-    id.textContent = r.id ? "Camera ID " + r.id : "";
-    name.append(id);
-    li.append(name);
-
-    if (r.key === roomKey) {
+    li.className = "room-row" + (current ? " current" : "");
+    li.innerHTML = `<span class="room-icon">${icon("home")}</span><div class="room-main"><span class="room-name"></span><span class="room-id"></span></div><div class="room-actions"></div>`;
+    li.querySelector(".room-name").textContent = roomLabel(r);
+    if (current) {
       const badge = document.createElement("span");
-      badge.className = "badge";
-      badge.textContent = "Current";
-      li.append(badge);
-    } else {
+      badge.className = "badge info"; badge.textContent = "Current";
+      li.querySelector(".room-name").append(badge);
+    }
+    li.querySelector(".room-id").textContent = r.id ? "Camera ID " + r.id : "Connected with a room link";
+    const actions = li.querySelector(".room-actions");
+    if (!current) {
       const sw = document.createElement("button");
-      sw.type = "button";
-      sw.className = "ghost";
-      sw.textContent = "Switch";
+      sw.type = "button"; sw.className = "btn btn-secondary btn-sm"; sw.textContent = "Switch";
+      sw.setAttribute("aria-label", `Switch to ${roomLabel(r)}`);
       sw.onclick = () => switchRoom(r.key);
-      li.append(sw);
+      actions.append(sw);
     }
     const rm = document.createElement("button");
-    rm.type = "button";
-    rm.className = "ghost danger";
-    rm.textContent = "Remove from this phone";
-    rm.onclick = () => removeRoom(r.key);
-    li.append(rm);
+    rm.type = "button"; rm.className = "btn btn-ghost btn-sm"; rm.textContent = "Remove";
+    rm.setAttribute("aria-label", `Remove ${roomLabel(r)} from this device`);
+    rm.onclick = () => removeRoom(r);
+    actions.append(rm);
     list.append(li);
   }
 }
@@ -436,18 +1443,85 @@ $("roompick").addEventListener("change", (e) => {
   if (e.target.value) switchRoom(e.target.value);
 });
 
-// ---------- Tabs ----------
+// ---------- Pages (Find / Rooms) ----------
 function showTab(name) {
-  for (const t of ["find", "rooms", "storage"]) $("tab-" + t).hidden = (t !== name);
-  document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
+  leaveLegal();
+  for (const t of ["find", "rooms"]) $("tab-" + t).hidden = (t !== name);
+  document.querySelectorAll("[data-tab]").forEach((b) => {
+    const on = b.dataset.tab === name;
+    b.classList.toggle("active", on);
+    if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+  });
+  $("main").scrollTop = name === "find" && document.body.classList.contains("has-thread") ? $("main").scrollHeight : 0;
 }
-document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
+document.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => { showTab(b.dataset.tab); closeSidebar(); }));
+$("new-search").addEventListener("click", () => {
+  clearThread(); showTab("find"); closeSidebar();
+  $("question").focus();
+});
+
+// ---------- Privacy Policy / Terms of Use (/#privacy, /#terms) ----------
+let isConnected = false;
+const legalView = () => (["privacy", "terms"].includes(location.hash.slice(1)) ? location.hash.slice(1) : null);
+function legalLang() { return readStorage("wiia_legal_lang", "") || (/^ko/i.test(navigator.language) ? "ko" : "en"); }
+function renderLegal() {
+  const v = legalView();
+  $("legal").hidden = !v;
+  if (!v) { $("gate").hidden = isConnected; $("app").hidden = !isConnected; return; }
+  $("gate").hidden = true; $("app").hidden = true;
+  const lang = legalLang();
+  document.querySelectorAll(".legal-doc").forEach((d) => { d.hidden = !(d.dataset.doc === v && d.dataset.lang === lang); });
+  document.querySelectorAll(".legal-tab").forEach((t) => { const on = t.id === "lt-" + v; t.classList.toggle("active", on); t.setAttribute("aria-selected", String(on)); });
+  document.querySelectorAll(".legal-lang-btn").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.lang === lang)));
+  $("legal-close-label").textContent = lang === "ko" ? "닫기" : "Close";
+  document.querySelectorAll("[data-tab]").forEach((b) => { b.classList.remove("active"); b.removeAttribute("aria-current"); });
+  closeSidebar();
+  $("main").scrollTop = 0;
+}
+function leaveLegal() {
+  if (!legalView()) return;
+  legalFromApp = false;
+  history.pushState(null, "", location.pathname + location.search);
+  renderLegal();
+}
+// Close / Done reading: back to where the reader came from.
+//  - opened from inside the app (Settings, links on the page): go back to that screen
+//  - opened in a new tab from the camera page: close that tab (the camera keeps running in its own tab)
+//  - opened directly: show the main page
+let legalFromApp = false;
+window.addEventListener("hashchange", (e) => {
+  const was = new URL(e.oldURL).hash.slice(1);
+  if (legalView() && !["privacy", "terms"].includes(was)) legalFromApp = true;
+  renderLegal();
+});
+function exitLegal() {
+  if (legalFromApp) { legalFromApp = false; history.back(); return; }
+  if (window.opener === null && history.length === 1 && /\/camera(\b|$)/.test(document.referrer)) {
+    window.close();                                   // a tab the camera page opened
+  }
+  setTimeout(() => { if (legalView()) leaveLegal(); }, 80);   // if the tab didn't close
+}
+document.querySelectorAll("#legal-close, .legal-exit").forEach((b) => b.addEventListener("click", exitLegal));
+// switching between the two documents replaces the history entry, so Close returns past both
+document.querySelectorAll('#legal a[href="#privacy"], #legal a[href="#terms"]').forEach((a) => a.addEventListener("click", (e) => {
+  e.preventDefault();
+  history.replaceState(null, "", a.getAttribute("href"));
+  renderLegal();
+}));
+document.querySelectorAll(".legal-lang-btn").forEach((b) => b.addEventListener("click", () => { writeStorage("wiia_legal_lang", b.dataset.lang); renderLegal(); }));
 
 // ---------- Talking to the server ----------
 async function api(path, opts = {}) {
-  const res = await fetch(path, { ...opts, headers: { "Content-Type": "application/json", "X-Room-Key": roomKey, ...(opts.headers || {}) } });
+  let res;
+  try {
+    res = await fetch(path, { ...opts, headers: { "Content-Type": "application/json", "X-Room-Key": roomKey, ...(opts.headers || {}) } });
+  } catch {
+    const err = new Error("Can't reach the server. Check your internet connection and try again.");
+    err.network = true;
+    throw err;
+  }
   if (!res.ok) {
-    const err = new Error(res.status === 401 ? "Not connected to a room — add one in the Rooms tab." : `Server error ${res.status}`);
+    const err = new Error(res.status === 401 ? "Not connected to a room — add one in Rooms." : `Server error ${res.status}`);
     err.status = res.status;
     throw err;
   }
@@ -457,17 +1531,101 @@ async function api(path, opts = {}) {
 // ---------- Connect screen vs. the main page ----------
 // Without a working room, only the camera ID + PIN form is shown.
 function setConnected(on, msg) {
-  $("gate").hidden = on;
-  $("app").hidden = !on;
+  isConnected = on;
+  $("gate").hidden = on || !!legalView();
+  $("app").hidden = !on || !!legalView();
   $("roompick-wrap").hidden = !on && rooms.length === 0;   // nothing to pick yet
-  $("subtitle").textContent = on
-    ? "Ask where something is. You get an answer only when the camera actually saw it."
-    : "Connect your room's camera to start.";
+  $("new-search").disabled = !on;
+  document.querySelectorAll("[data-tab]").forEach((b) => { b.disabled = !on; });
   if (!on) {
     $("gatemsg").textContent = msg || "";
-    $("gatemsg").classList.toggle("error", !!msg);
+    $("gatemsg").className = msg ? "alert error" : "alert";
+    renderRoomStatus(null);
   }
 }
+
+// The page shows the centred search until the first question; then the questions and answers.
+function syncThreadState() {
+  const has = $("log").children.length > 0;
+  document.body.classList.toggle("has-thread", has);
+}
+new MutationObserver(syncThreadState).observe($("log"), { childList: true });
+function scrollThread(smooth) {
+  const m = $("main");
+  requestAnimationFrame(() => m.scrollTo({ top: m.scrollHeight, behavior: smooth ? "smooth" : "auto" }));
+}
+
+// ---------- Room status (top bar): when the server last received a photo from this room's camera ----------
+// This is the only reliable signal the app has. It doesn't say whether the camera is running right now.
+function ago(ms) {
+  const m = Math.round(ms / 60000);
+  if (m < 1) return "just now";
+  if (m < 60) return `${m} min ago`;
+  const h = Math.round(m / 60);
+  if (h < 24) return `${h} h ago`;
+  const d = Math.round(h / 24);
+  return `${d} day${d === 1 ? "" : "s"} ago`;
+}
+function chip(text, kind, title) {
+  const el = $("room-status");
+  el.hidden = false; el.className = "status-chip" + (kind ? " " + kind : "");
+  $("room-status-text").textContent = text; el.title = title || "";
+}
+function renderRoomStatus(dev, state) {
+  roomDev = dev;
+  if (state === "connecting") return chip("Connecting…", "busy", "Checking this room with the server.");
+  if (state === "unavailable") return chip("Status unavailable", "", "The server didn't answer, so the camera status isn't known.");
+  if (!dev) { $("room-status").hidden = true; $("find-room").textContent = ""; return; }
+  $("find-room").textContent = `Searching ${dev.name}`;
+  if (!dev.last_photo_at) return chip("Camera not started", "", "The server hasn't received a photo from this room's camera yet.");
+  // "active" only when the server got a photo about when the camera's interval says it should
+  const age = Date.now() - Date.parse(dev.last_photo_at);
+  const expected = Math.max(2 * (dev.interval_s || 900) * 1000 + 60000, 5 * 60000);
+  const at = `The server last received a photo from this room's camera at ${new Date(dev.last_photo_at).toLocaleString()}.`;
+  if (age <= expected) chip(`Camera active · ${ago(age)}`, "ok", at);
+  else chip(`No recent photos · ${ago(age)}`, "stale", at + " The camera may be stopped or offline.");
+}
+setInterval(() => { if (roomDev) renderRoomStatus(roomDev); }, 60000);   // keeps "x min ago" fresh; no extra requests
+
+// ---------- Recent searches: on this device only, per room, question text only ----------
+// Never the answers (an old answer must not look new), never keys or PINs. Picking one asks again.
+const RECENT_MAX = 8;
+const recentKey = (id) => (id ? "wiia_recent_" + id : "");
+function loadRecent(id = roomId) {
+  if (!id) return [];
+  try { return JSON.parse(readStorage(recentKey(id), "[]")); } catch { return []; }
+}
+function saveRecent(q) {
+  if (!roomId) return;
+  const text = q.trim().slice(0, 200);
+  const list = loadRecent().filter((x) => x.q.toLowerCase() !== text.toLowerCase());
+  list.unshift({ q: text, t: Date.now() });
+  writeStorage(recentKey(roomId), JSON.stringify(list.slice(0, RECENT_MAX)));
+  renderRecent();
+}
+function clearRecent(id = roomId) {
+  if (id) { try { localStorage.removeItem(recentKey(id)); } catch {} }
+  renderRecent();
+}
+function renderRecent() {
+  const list = loadRecent(), ul = $("recent-list");
+  ul.innerHTML = "";
+  $("recent-empty").hidden = list.length > 0;
+  $("recent-clear").hidden = list.length === 0;
+  for (const item of list) {
+    const li = document.createElement("li");
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "recent-item";
+    b.title = `${item.q}\nAsk again now — you get a new answer from the latest records`;
+    b.setAttribute("aria-label", `Ask again: ${item.q}`);
+    b.innerHTML = '<span class="recent-q"></span><span class="recent-t"></span>';
+    b.querySelector(".recent-q").textContent = item.q;
+    b.querySelector(".recent-t").textContent = `Asked ${ago(Date.now() - item.t)}`;
+    b.onclick = () => { showTab("find"); closeSidebar(); ask(item.q, false, { again: true }); };
+    li.append(b); ul.append(li);
+  }
+}
+$("recent-clear").addEventListener("click", () => clearRecent());
 
 // ---------- Ask ----------
 const LABEL = { current: "Visible now", last_seen: "Last seen", possible: "Possibility — not confirmed",
@@ -475,64 +1633,845 @@ const LABEL = { current: "Visible now", last_seen: "Last seen", possible: "Possi
 const LABEL_KO = { current: "지금 보임", last_seen: "마지막으로 본 곳", possible: "가능성 — 확인되지 않음",
   not_found: "찾지 못함", clarify: "다시 알려 주세요", unsupported: "지원하지 않음", error: "오류" };
 
-function bubble(cls, text, status, meta, lang) {
+// When an answer asks something back ("Did you mean the table?"), the server sends `pending`.
+// It goes back with the next question, so a short reply ("yes", "the table", "2", "응") is understood.
+let pending = null;
+
+function fmtWhen(iso) {
+  const d = new Date(iso);
+  if (isNaN(d)) return null;
+  const sameDay = d.toDateString() === new Date().toDateString();
+  const time = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return sameDay ? `Today, ${time}` : `${d.toLocaleDateString([], { month: "short", day: "numeric" })}, ${time}`;
+}
+
+// The details the server sent with the answer, shown only when they are there. The answer text itself
+// is shown exactly as the server wrote it.
+function answerFacts(a, ko) {
+  if (!a || a.items || !["current", "last_seen", "possible"].includes(a.status)) return null;
+  const rows = [];
+  if (a.object) rows.push([ko ? "물건" : "Item", a.object]);
+  if (a.location) rows.push([ko ? "기록된 위치" : "Recorded place", a.location]);
+  if (a.seen_at && fmtWhen(a.seen_at)) rows.push([ko ? "기록 시각" : "Recorded", fmtWhen(a.seen_at)]);
+  if (typeof a.confidence === "number") rows.push([ko ? "인식 확신도" : "Detection confidence", `${Math.min(99, Math.round(a.confidence * 100))}%`]);
+  if (!rows.length) return null;
+  const box = document.createDocumentFragment();
+  const dl = document.createElement("dl");
+  dl.className = "facts";
+  for (const [k, v] of rows) {
+    const d = document.createElement("div");
+    const dt = document.createElement("dt"); dt.textContent = k;
+    const dd = document.createElement("dd"); dd.textContent = v;
+    d.append(dt, dd); dl.append(d);
+  }
+  box.append(dl);
+  if (a.status !== "current") {
+    const n = document.createElement("p");
+    n.className = "fact-note";
+    n.textContent = ko ? "카메라가 마지막으로 기록한 위치예요. 그 뒤에 옮겨졌을 수 있어요."
+      : "This is where the camera last recorded it. It may have moved since.";
+    box.append(n);
+  }
+  if (typeof a.confidence === "number") dl.lastChild.title = ko ? "물건을 알아본 확신도예요. 지금 그 자리에 있다는 보장은 아니에요."
+    : "How sure the camera's AI was when it recognised the item — not a guarantee that it is still there.";
+  return box;
+}
+
+function answerHead(status, lang) {
+  const head = document.createElement("div");
+  head.className = "a-head";
+  head.innerHTML = '<span class="a-avatar"><svg class="logo" aria-hidden="true"><use href="#logo"/></svg></span><span class="a-name">where-is-it AI</span>';
+  if (status) {
+    const t = document.createElement("span");
+    t.className = `badge tag t-${status}`;
+    t.textContent = (lang === "ko" ? LABEL_KO : LABEL)[status] || status;
+    head.append(t);
+  }
+  return head;
+}
+
+function bubble(cls, text, status, meta, lang, extra = {}) {
   const el = document.createElement("div");
   el.className = cls;
-  if (status) { const t = document.createElement("span"); t.className = `tag t-${status}`; t.textContent = (lang === "ko" ? LABEL_KO : LABEL)[status] || status; el.append(t, document.createElement("br")); }
-  el.append(document.createTextNode(text));
-  if (meta) { const m = document.createElement("div"); m.className = "meta"; m.textContent = meta; el.append(m); }
+  if (cls === "q") {
+    if (extra.voice) { const v = document.createElement("span"); v.className = "said"; v.innerHTML = icon("mic"); v.title = lang === "ko" ? "말로 한 질문" : "Asked by voice"; el.append(v); }
+    el.append(document.createTextNode(text));
+    if (extra.again) { const n = document.createElement("span"); n.className = "q-note"; n.textContent = "From recent searches · asked again now"; el.append(n); }
+  } else {
+    el.append(answerHead(status, lang));
+    const body = document.createElement("div");
+    body.className = "a-text";
+    body.textContent = text;                       // exactly what the server wrote
+    el.append(body);
+    const facts = answerFacts(extra.answer, lang === "ko");
+    if (facts) el.append(facts);
+    if (extra.options && extra.options.length) {
+      const box = document.createElement("div");
+      box.className = "choices";
+      for (const o of extra.options) {
+        const b = document.createElement("button");
+        b.type = "button"; b.className = "chip"; b.textContent = o;
+        b.onclick = () => { box.querySelectorAll("button").forEach((x) => x.disabled = true); ask(o); };
+        box.append(b);
+      }
+      el.append(box);
+    }
+    if (meta || extra.answer || extra.retry) {
+      const foot = document.createElement("div");
+      foot.className = "a-foot";
+      const m = document.createElement("span"); m.className = "meta"; m.textContent = meta || "";
+      const actions = document.createElement("div"); actions.className = "a-actions";
+      if (extra.answer && (TTS || voiceInfo.natural)) {
+        const play = document.createElement("button");
+        play.type = "button"; play.className = "play";
+        play.innerHTML = icon("speaker") + `<span>${lang === "ko" ? "듣기" : "Listen"}</span>`;
+        play.setAttribute("aria-label", lang === "ko" ? "답변 듣기" : "Play this answer");
+        play.onclick = () => { unlockAudio(); speak(extra.answer, true); };
+        actions.append(play);
+      }
+      if (extra.retry) {
+        const r = document.createElement("button");
+        r.type = "button"; r.className = "play";
+        r.innerHTML = icon("refresh") + "<span>Try again</span>";
+        r.onclick = () => { r.disabled = true; extra.retry(); };
+        actions.append(r);
+      }
+      foot.append(m, actions);
+      el.append(foot);
+    }
+  }
   $("log").append(el);
-  $("log").scrollTo({ top: $("log").scrollHeight, behavior: "smooth" });   // newest at the bottom, older ones move up
+  scrollThread(true);                              // newest at the bottom
   return el;
 }
 
-async function ask(q) {
-  if (!q.trim()) return;
-  $("chat").scrollIntoView({ block: "nearest", behavior: "smooth" });   // keep the whole chat box on screen
-  bubble("q", q);
-  const ko = /[\uac00-\ud7a3]/.test(q);
-  // AI (RAG) answers take a moment: show a "thinking" line if the answer isn't back quickly
-  let wait = null;
-  const waitTimer = setTimeout(() => { wait = bubble("a", ko ? "카메라 기록을 살펴보는 중…" : "Looking through the camera records…"); wait.classList.add("waiting"); }, 400);
+// Returns when the answer has been shown (and, if it is spoken, when it has finished speaking).
+let asking = false;
+async function ask(q, byVoice = false, opts = {}) {
+  if (!q.trim() || asking) return null;
+  asking = true;
+  const followUp = !!pending;                      // a reply to "Did you mean…?" is not a new search
+  bubble("q", q, null, null, null, { voice: byVoice, again: opts.again });
+  const ko = /[가-힣]/.test(q);
+  setAsking(true);
+  // a neutral "looking" line right away; no made-up progress
+  const wait = document.createElement("div");
+  wait.className = "a waiting";
+  wait.setAttribute("role", "status");
+  wait.append(answerHead(null, ko ? "ko" : "en"));
+  const wt = document.createElement("div"); wt.className = "a-text";
+  wt.innerHTML = '<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span></span>';
+  wt.lastChild.textContent = byVoice ? (ko ? "잠깐만요, 확인해 볼게요…" : "Let me check…") : (ko ? "카메라 기록을 살펴보는 중…" : "Looking through the camera records…");
+  wait.append(wt);
+  $("log").append(wait); scrollThread(true);
+  let a = null;
+  const askedRoom = roomKey;
   try {
-    const a = await api("api/ask", { method: "POST", body: JSON.stringify({ question: q }) });
-    const time = a.elapsed_ms >= 1000 ? `${(a.elapsed_ms / 1000).toFixed(1)} s` : `${a.elapsed_ms} ms`;
+    a = await api("api/ask", { method: "POST", body: JSON.stringify({ question: q, pending, by_voice: byVoice }) });
+    if (askedRoom !== roomKey) { wait.remove(); return null; }   // the room changed while waiting
+    pending = a.pending || null;
+    const time = a.elapsed_ms >= 1000 ? `${(a.elapsed_ms / 1000).toFixed(1)} s` : `${Math.max(1, Math.round(a.elapsed_ms))} ms`;
     const meta = a.source === "rag"
       ? (a.lang === "ko" ? `AI 답변 · 카메라 기록 기반 · ${time}` : `AI answer from camera records · ${time}`)
-      : (a.lang === "ko" ? `${time} 만에 답변` : `answered in ${time}`);
-    bubble("a", a.message, a.status, meta, a.lang);
-  } catch (e) { bubble("a", e.message, "error"); }
-  finally { clearTimeout(waitTimer); if (wait) wait.remove(); }
+      : (a.lang === "ko" ? `${time} 만에 답변` : `Answered in ${time}`);
+    wait.remove();
+    a.byVoice = byVoice;
+    a.el = bubble("a", a.message, a.status, meta, a.lang, { options: a.options, answer: a });
+    if (!followUp && !byVoice) saveRecent(q);
+  } catch (e) {
+    wait.remove();
+    if (askedRoom !== roomKey) return null;
+    pending = null;
+    a = { message: e.message, status: "error", lang: ko ? "ko" : "en" };
+    const retriable = e.network || (e.status && e.status >= 500) || e.status === 429;
+    bubble("a", e.message, "error", null, null, retriable ? { retry: () => { asking = false; ask(q, byVoice); } } : {});
+  } finally {
+    asking = false;
+    setAsking(false);
+  }
+  if (byVoice) await speak(a, true);
+  return a;
 }
-$("ask").addEventListener("submit", (e) => { e.preventDefault(); const q = $("question").value; $("question").value = ""; ask(q); });
+function setAsking(on) {
+  const b = $("ask-btn");
+  b.disabled = on; b.classList.toggle("loading", on);
+  b.innerHTML = on ? '<span class="spinner" aria-hidden="true"></span><span class="visually-hidden">Asking…</span>' : '<span class="btn-label">Ask</span>';
+}
+// a shorter hint where the box is narrow
+const narrow = window.matchMedia("(max-width: 520px)");
+const setHint = () => { $("question").placeholder = narrow.matches ? "Ask about an item…" : "Ask about an item, e.g. Where are my glasses?"; };
+narrow.addEventListener("change", setHint); setHint();
+$("ask").addEventListener("submit", (e) => {
+  e.preventDefault(); unlockAudio();
+  const q = $("question").value;
+  if (!q.trim() || asking) return;
+  $("question").value = "";
+  ask(q);
+});
+
+// ---------- Voice ----------
+// Answers are read by a natural human voice (Gemini TTS on the server, /api/speech). If that is off or
+// fails, the browser's own voice is used. Questions can be spoken: the browser's speech recognition
+// (Chrome, Edge, Safari) or, where there is none (Firefox), a short recording sent to /api/transcribe.
+// Voice and typing share one chat: every spoken question and answer appears in the log as text too.
+// Nothing is recorded or stored by us; HTTPS (or localhost) is needed for the microphone.
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const TTS = "speechSynthesis" in window ? window.speechSynthesis : null;
+const CAN_RECORD = !!(navigator.mediaDevices?.getUserMedia && (window.AudioContext || window.webkitAudioContext));
+let voiceInfo = { natural: false, transcribe: false, voices: [] };   // from /api/room
+const speakOn = false;            // answers to TYPED questions are not read aloud ("Listen" on an answer plays it)
+let talkOn = false;
+let listening = null;            // current listener: { stop() }
+const player = new Audio();      // one element, unlocked on the first tap (iPhone needs that)
+let audioUnlocked = false;
+
+$("voice-lang").value = /^ko/i.test(navigator.language) ? "ko-KR" : "en-US";   // greeting + labels; replies follow your speech
+// the girl / boy icons in the settings panel pick the voice: girl = Kore, boy = Puck (config.yaml voice.voices).
+// Spoken answers use it from the next answer. A live conversation keeps one voice for its whole length,
+// so one that is running is restarted straight away in the new voice.
+document.querySelectorAll('input[name="voice"]').forEach((r) => r.addEventListener("change", () => {
+  $("voice-pick").value = r.value;
+  writeStorage("wiia_voice", r.value);
+  if (talkOn && live.ws) {
+    stopTalk(); stopSpeaking();
+    $("talk-toggle").click();          // still inside the tap, so the microphone and sound may start again
+  }
+}));
+
+function unlockAudio() {
+  if (audioUnlocked) return;
+  audioUnlocked = true;
+  // a tiny silent WAV played inside a tap lets later answers play without another tap
+  player.src = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=";
+  player.play().catch(() => {});
+}
+
+function renderVoice() {
+  const tt = $("talk-toggle"), koUI = $("voice-lang").value === "ko-KR";
+  tt.innerHTML = talkOn
+    ? '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/></svg>'
+    : '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">' +
+      '<path d="M4 10v4M8 6v12M12 9v6M16 4v16M20 10v4"/></svg>';
+  const tip = talkOn ? (koUI ? "대화 끝내기" : "End conversation")
+                     : (koUI ? "음성으로 대화하기" : "Talk: have a voice conversation");
+  tt.title = tip; tt.setAttribute("aria-label", tip);
+  tt.classList.toggle("on", talkOn);
+  tt.setAttribute("aria-pressed", String(talkOn));
+  const canHear = !!SR || (voiceInfo.transcribe && CAN_RECORD);
+  const canSay = voiceInfo.natural || !!TTS;
+  const canTalk = (voiceInfo.live && CAN_RECORD) || (canHear && canSay);
+  $("talk-toggle").hidden = !canTalk;
+  // Voice in the settings panel: always Female and Male (the girl / boy icons).
+  // The Gemini voice names come from the server (config.yaml voice.voices); until it answers, the defaults are used.
+  const pick = $("voice-pick"), saved = readStorage("wiia_voice", "");
+  const ko = $("voice-lang").value === "ko-KR";
+  const KO = { Female: "여성 목소리", Male: "남성 목소리" };
+  const names = { Female: "Kore", Male: "Puck" };
+  for (const v of voiceInfo.voices || []) {
+    const label = String(typeof v === "string" ? v : v.label), name = typeof v === "string" ? v : v.name;
+    const key = /^f/i.test(label) ? "Female" : /^m/i.test(label) ? "Male" : null;
+    if (key) names[key] = name;
+  }
+  pick.innerHTML = "";
+  for (const label of ["Female", "Male"]) pick.append(new Option(label, names[label]));
+  if ([...pick.options].some((o) => o.value === saved)) pick.value = saved;
+  document.querySelectorAll('input[name="voice"]').forEach((r) => {
+    r.value = names[r.dataset.label];
+    r.checked = r.value === pick.value;
+    const tip = ko ? KO[r.dataset.label] : `${r.dataset.label} voice`;
+    r.closest("label").title = tip; r.setAttribute("aria-label", tip);
+  });
+}
+
+function stopSpeaking() {
+  try { player.pause(); } catch {}
+  if (TTS) TTS.cancel();
+}
+
+// Text -> speech. A question asked by VOICE gets a conversational reply (a.spoken, written by the
+// server from the same record: short, "about 18 minutes ago", and still "might" / "not sure" when it
+// isn't confirmed). "Read answers aloud" for typed questions reads the written answer with its label,
+// so a spoken answer is never more certain than the written one. Resolves when speaking has finished.
+async function speak(a, force) {
+  if (!a || !(speakOn || force) || !a.message) return;
+  const ko = a.lang === "ko";
+  let text;
+  if (a.byVoice && a.spoken) text = a.spoken;
+  else {
+    const label = a.status ? (ko ? LABEL_KO : LABEL)[a.status] : "";
+    text = (label ? label + ". " : "") + a.message;
+  }
+  stopSpeaking();
+  const stopMark = markSpeaking(a.el);
+  try { await say(text, ko); } finally { stopMark(); }
+}
+
+// While an answer is being spoken, its bubble shows small moving sound bars.
+function markSpeaking(el) {
+  if (!el) return () => {};
+  el.classList.add("speaking");
+  const bars = document.createElement("span");
+  bars.className = "talking"; bars.setAttribute("aria-hidden", "true");
+  bars.innerHTML = "<i></i><i></i><i></i>";
+  const tag = el.querySelector(".tag");
+  if (tag) tag.after(bars); else (el.querySelector(".a-head") || el).append(bars);
+  return () => { el.classList.remove("speaking"); bars.remove(); };
+}
+
+async function say(text, ko) {
+  const choice = $("voice-pick").value;
+  if (voiceInfo.natural && choice !== "browser") {
+    try {
+      const ctl = new AbortController();
+      const t = setTimeout(() => ctl.abort(), 12000);
+      const res = await fetch("api/speech", { method: "POST", signal: ctl.signal,
+        headers: { "Content-Type": "application/json", "X-Room-Key": roomKey },
+        body: JSON.stringify({ text, lang: ko ? "ko" : "en", voice: choice || null }) });
+      clearTimeout(t);
+      if (res.ok) {
+        const url = URL.createObjectURL(await res.blob());
+        player.src = url;
+        await new Promise((done) => {
+          player.onended = player.onerror = player.onpause = () => { URL.revokeObjectURL(url); done(); };
+          player.play().catch(() => done());
+        });
+        return;
+      }
+    } catch {}
+    // natural voice failed (offline, quota, slow): fall through to the browser voice
+  }
+  await browserSpeak(text, ko);
+}
+
+// The browser's own voice: prefer its most natural-sounding voice for the language.
+function bestBrowserVoice(lang) {
+  const vs = TTS.getVoices().filter((x) => x.lang.replace("_", "-").toLowerCase().startsWith(lang.slice(0, 2)));
+  const nice = /natural|neural|online|premium|enhanced|google|siri|yuna|samantha|ava|zoe/i;
+  return vs.find((v) => nice.test(v.name)) || vs[0] || null;
+}
+function browserSpeak(text, ko) {
+  if (!TTS) return Promise.resolve();
+  return new Promise((done) => {
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = ko ? "ko-KR" : "en-US";
+    const v = bestBrowserVoice(u.lang);
+    if (v) u.voice = v;
+    u.rate = 1.0;
+    u.onend = u.onerror = () => done();
+    TTS.cancel();
+    TTS.speak(u);
+  });
+}
+
+// Speech -> text, once. Resolves with the question, or "" if nothing was heard.
+function listenOnce() {
+  stopSpeaking();                              // don't listen to our own voice
+  const useServer = !SR || readStorage("wiia_stt", "") === "server";
+  return useServer && voiceInfo.transcribe && CAN_RECORD ? recordAndTranscribe() : browserListen();
+}
+
+function browserListen() {
+  return new Promise((resolve) => {
+    const rec = new SR();
+    rec.lang = $("voice-lang").value;
+    rec.interimResults = true;
+    rec.maxAlternatives = 1;
+    let finalText = "", failed = false;
+    rec.onstart = () => { listening = rec; listeningUI(true); };
+    rec.onresult = (e) => {
+      let interim = "";
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const t = e.results[i][0].transcript;
+        if (e.results[i].isFinal) finalText += t; else interim += t;
+      }
+      listenLive((finalText + interim).trim());
+    };
+    rec.onerror = (e) => { failed = e.error !== "no-speech"; voiceError(e.error); };
+    rec.onend = () => {
+      const heardText = listenEl ? listenEl.querySelector(".live").textContent : "";
+      listening = null; listeningUI(false);
+      const q = (finalText || heardText).trim();
+      resolve(failed ? null : q);
+    };
+    try { rec.start(); } catch { voiceError("start"); resolve(null); }
+  });
+}
+
+// Record 16 kHz mono WAV until the speaker pauses (or 15 s), then let the server write it down.
+async function recordAndTranscribe() {
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
+  catch { voiceError("not-allowed"); return null; }
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  const ctx = new Ctx();
+  const src = ctx.createMediaStreamSource(stream);
+  const proc = ctx.createScriptProcessor(4096, 1, 1);
+  const chunks = [];
+  let heard = false, quietSince = performance.now();
+  const started = performance.now();
+  const pcm = await new Promise((resolve) => {
+    let stopped = false;
+    const finish = () => { if (stopped) return; stopped = true; resolve(chunks); };
+    listening = { stop: finish };
+    listeningUI(true);
+    proc.onaudioprocess = (e) => {
+      const data = e.inputBuffer.getChannelData(0);
+      chunks.push(new Float32Array(data));
+      let sum = 0; for (let i = 0; i < data.length; i += 8) sum += data[i] * data[i];
+      const rms = Math.sqrt(sum / (data.length / 8));
+      listenLevel(rms);
+      const loud = rms > 0.02;
+      const now = performance.now();
+      if (loud) { heard = true; quietSince = now; }
+      if ((heard && now - quietSince > 1300) || now - started > 15000 || (!heard && now - started > 7000)) finish();
+    };
+    src.connect(proc); proc.connect(ctx.destination);
+  });
+  proc.disconnect(); src.disconnect(); stream.getTracks().forEach((t) => t.stop());
+  const rate = ctx.sampleRate; ctx.close();
+  if (!heard) { listening = null; listeningUI(false); voiceError("no-speech"); return ""; }
+  listenThinking();
+  listening = null; listeningUI(false);
+  const wav = toWav(pcm, rate, 16000);
+  const form = new FormData();
+  form.append("file", new Blob([wav], { type: "audio/wav" }), "question.wav");
+  try {
+    const res = await fetch("api/transcribe", { method: "POST", headers: { "X-Room-Key": roomKey }, body: form });
+    if (!res.ok) throw new Error(res.status);
+    const { text } = await res.json();
+    hideListenBubble();
+    return (text || "").trim();
+  } catch (e) { hideListenBubble(); $("voicemsg").textContent = "Speech recognition is unavailable right now. Please type your question."; return null; }
+}
+
+function toWav(chunks, inRate, outRate) {
+  const total = chunks.reduce((n, c) => n + c.length, 0);
+  const ratio = inRate / outRate, n = Math.floor(total / ratio);
+  const flat = new Float32Array(total); let o = 0;
+  for (const c of chunks) { flat.set(c, o); o += c.length; }
+  const buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+  const w = (p, s) => { for (let i = 0; i < s.length; i++) v.setUint8(p + i, s.charCodeAt(i)); };
+  w(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); w(8, "WAVE"); w(12, "fmt "); v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, outRate, true); v.setUint32(28, outRate * 2, true);
+  v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, "data"); v.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) { const s = Math.max(-1, Math.min(1, flat[Math.floor(i * ratio)])); v.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true); }
+  return buf;
+}
+
+// While the microphone is open, a bubble on the user's side of the chat says so: a pulsing mic, moving
+// sound bars (driven by the real microphone level when we record ourselves) and the words as they are
+// heard. Tapping it stops listening. When the question is done it is replaced by the normal question.
+let listenEl = null;
+function listeningUI(on) {
+  if (on) {
+    $("voicemsg").textContent = "";
+    showListenBubble();
+  } else if (listenEl && !listenEl.classList.contains("thinking")) {
+    hideListenBubble();
+  }
+}
+function showListenBubble() {
+  const ko = $("voice-lang").value === "ko-KR";
+  if (!listenEl) {
+    listenEl = document.createElement("div");
+    listenEl.className = "listen-bubble";
+    listenEl.setAttribute("role", "status");
+    listenEl.innerHTML = `<div class="lb-top"><span class="orb" aria-hidden="true">${icon("mic")}</span>
+      <span class="lb-text"><span class="lb-title"></span><span class="lb-hint"></span></span>
+      <span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span></div>
+      <div class="live"></div>`;
+    listenEl.addEventListener("click", () => { if (!listenEl?.classList.contains("thinking")) stopListening(); });
+    $("log").append(listenEl);
+  }
+  listenEl.classList.remove("thinking", "level");
+  listenEl.querySelector(".lb-title").textContent = ko ? "듣고 있어요…" : "I'm listening…";
+  listenEl.querySelector(".lb-hint").textContent = live.ws
+    ? (ko ? "편하게 말씀하세요 · 언제든 끼어들어도 돼요" : "Just talk · you can cut in any time")
+    : talkOn
+    ? (ko ? "편하게 말씀하세요 · “그만”이라고 하면 끝나요" : "Go ahead · say “stop” to end")
+    : (ko ? "찾는 물건을 말해 주세요 · 누르면 멈춰요" : "Tell me what you're looking for · tap to stop");
+  listenEl.querySelector(".live").textContent = "";
+  scrollThread(true);
+}
+function listenLive(text) { if (listenEl) { listenEl.querySelector(".live").textContent = text; scrollThread(); } }
+function listenLevel(rms) {
+  if (!listenEl) return;
+  listenEl.classList.add("level");
+  const bars = listenEl.querySelectorAll(".bars i"), shape = [0.55, 0.85, 1, 0.8, 0.6];
+  const lvl = Math.min(1, rms * 14);
+  bars.forEach((b, i) => { b.style.height = `${6 + Math.round(18 * lvl * shape[i] * (0.8 + Math.random() * 0.4))}px`; });
+}
+function listenThinking() {          // the recording is being written down by the server
+  if (!listenEl) return;
+  const ko = $("voice-lang").value === "ko-KR";
+  listenEl.classList.add("thinking"); listenEl.classList.remove("level");
+  listenEl.querySelectorAll(".bars i").forEach((b) => { b.style.height = ""; });
+  listenEl.querySelector(".lb-title").textContent = ko ? "알아듣는 중…" : "Got it, one sec…";
+  listenEl.querySelector(".lb-hint").textContent = ko ? "말씀하신 내용을 글로 옮기고 있어요" : "Writing down what you said";
+}
+function hideListenBubble() { if (listenEl) { listenEl.remove(); listenEl = null; } }
+function voiceError(code) {
+  const ko = $("voice-lang").value === "ko-KR";
+  const why = { "not-allowed": ko ? "마이크가 막혀 있어요. 브라우저 사이트 설정에서 허용해 주세요. 입력 검색은 계속 사용할 수 있어요." : "Microphone is blocked. Allow it in the browser's site settings (Settings → Camera and microphone permissions). Typed search still works.",
+    "service-not-allowed": ko ? "마이크가 막혀 있어요. 브라우저 사이트 설정에서 허용해 주세요." : "Microphone is blocked. Allow it in the browser's site settings.",
+    "no-speech": ko ? "아무 말도 들리지 않았어요." : "I didn't hear anything.",
+    "audio-capture": ko ? "마이크를 찾을 수 없어요." : "No microphone found.",
+    "network": ko ? "음성 인식에는 인터넷 연결이 필요해요." : "Speech recognition needs an internet connection.",
+    "start": ko ? "마이크를 시작할 수 없어요." : "Could not start the microphone." };
+  $("voicemsg").textContent = why[code] || `Voice input failed (${code}).`;
+}
+function stopListening() { if (listening) { try { listening.stop(); } catch {} } }
+
+// Ask the browser (without prompting) whether the microphone is blocked for this site.
+async function micBlocked() {
+  try { return (await navigator.permissions.query({ name: "microphone" })).state === "denied"; } catch { return false; }
+}
+
+// Talk mode, simple version (used only when the live conversation isn't available on the server):
+// listen -> answer aloud -> listen again, until stopped or silent.
+// A reply to "Did you mean the table?" is just said ("yes", "the table"), like talking to a person.
+async function talkLoop() {
+  let misses = 0;
+  const ko = () => $("voice-lang").value === "ko-KR";
+  await speak({ message: ko() ? "네, 말씀하세요." : "I'm listening. What are you looking for?", lang: ko() ? "ko" : "en" }, true);
+  while (talkOn) {
+    const q = await listenOnce();
+    if (!talkOn) break;
+    if (q === null) { stopTalk(); break; }                 // microphone blocked or failed
+    if (!q) {
+      if (++misses >= 2) { stopTalk(ko() ? "조용해서 대화 모드를 껐어요." : "Talk mode stopped because it was quiet."); break; }
+      continue;
+    }
+    misses = 0;
+    if (/^(stop|bye|goodbye|that's all|thanks,? bye|그만|끝|종료|고마워)[.!]*$/i.test(q.trim())) {
+      await speak({ message: ko() ? "알겠어요. 필요하면 다시 불러 주세요." : "Okay. Call me again any time.", lang: ko() ? "ko" : "en" }, true);
+      stopTalk(); break;
+    }
+    await ask(q, true);
+  }
+}
+function stopTalk(msg) {
+  talkOn = false;
+  if (live.ws) stopLive(); else stopListening();
+  renderVoice();
+  if (msg) $("voicemsg").textContent = msg;
+}
+$("talk-toggle").addEventListener("click", async () => {
+  unlockAudio();
+  if (talkOn) { stopTalk(); stopSpeaking(); return; }
+  if (!roomKey) { $("voicemsg").textContent = "Connect a room first."; return; }
+  $("voicemsg").textContent = "";
+  if (await micBlocked()) { voiceError("not-allowed"); return; }
+  if (!readStorage("wiia_mic_notice", "")) {
+    const ko = $("voice-lang").value === "ko-KR";
+    const ok = await noticeAction(ko ? {
+      title: "마이크를 사용할까요?",
+      html: "<p>음성으로 물건을 찾을 때만 마이크를 사용합니다. 말한 내용은 음성 인식을 위해 이 앱의 서버를 거쳐 Google Gemini로, 또는 브라우저의 음성 인식 서비스로 전송됩니다. 이 앱은 녹음을 저장하지 않습니다.</p><p>마이크 없이도 입력 검색은 계속 사용할 수 있어요. <a href=\"#privacy\">개인정보 처리방침</a></p>",
+      ok: "계속" } : {
+      title: "Use your microphone?",
+      html: "<p>The microphone is used only for voice search. What you say is sent for speech recognition, through this app's server to Google Gemini or to your browser's own speech service. This app doesn't save recordings.</p><p>Typed search keeps working without the microphone. <a href=\"#privacy\">Privacy Policy</a></p>" });
+    if (!ok) return;
+    writeStorage("wiia_mic_notice", "1");
+  }
+  talkOn = true; renderVoice();
+  if (voiceInfo.live && CAN_RECORD) {
+    const started = await startLive();
+    if (started || !talkOn) return;            // live conversation running (or the user ended it already)
+  }
+  talkLoop();                                  // fallback: the simple listen -> answer loop
+});
+
+// ---------- Live conversation (Gemini Live, relayed by our server at /api/live) ----------
+// Like a voice assistant app: you just talk, it answers in a natural voice right away, and you can cut in
+// at any time. The microphone streams 16 kHz PCM to the server; the voice comes back as 24 kHz PCM and is
+// played gap-free. Words on both sides appear in the chat as they are said. The voice model can only look
+// things up through this room's records (the same search as a typed question): the record it used is
+// shown under its reply ("What the camera recorded").
+const live = { ws: null, ctx: null, stream: null, src: null, node: null, playAt: 0, sources: [],
+  agentEl: null, agentText: "", userText: "", level: 0, tick: null, buf: [], bufLen: 0 };
+const BARGE_IN = 0.045;     // while the voice is playing, only clearly louder speech counts as cutting in
+
+function liveLang() { return $("voice-lang").value === "ko-KR" ? "ko" : "en"; }
+
+async function startLive() {
+  const ko = liveLang() === "ko";
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  const ctx = new Ctx();                        // made inside the tap, so phones allow it to play
+  ctx.resume().catch(() => {});
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  } catch { try { ctx.close(); } catch {} voiceError("not-allowed"); stopTalk(); return true; }
+  if (!talkOn) { stream.getTracks().forEach((t) => t.stop()); try { ctx.close(); } catch {} return true; }
+  const url = new URL("api/live", location.href);
+  url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
+  const ws = new WebSocket(url);
+  ws.binaryType = "arraybuffer";
+  Object.assign(live, { ws, ctx, stream, playAt: 0, sources: [], agentEl: null, agentText: "", userText: "" });
+  showLiveConnecting(ko);
+
+  const ready = await new Promise((resolve) => {
+    const t = setTimeout(() => resolve({ ok: false, code: "unavailable" }), 12000);
+    ws.onopen = () => ws.send(JSON.stringify({ type: "start", room_key: roomKey, voice: $("voice-pick").value, lang: liveLang() }));
+    ws.onerror = () => { clearTimeout(t); resolve({ ok: false, code: "unavailable" }); };
+    ws.onclose = () => { clearTimeout(t); resolve({ ok: false, code: "unavailable" }); };
+    ws.onmessage = (e) => {
+      if (typeof e.data !== "string") return;
+      const m = JSON.parse(e.data);
+      if (m.type === "ready") { clearTimeout(t); resolve({ ok: true }); }
+      else if (m.type === "error") { clearTimeout(t); resolve({ ok: false, code: m.code, message: m.message }); }
+    };
+  });
+  if (!ready.ok) {
+    cleanupLive();
+    if (ready.code === "unavailable" && talkOn) return false;      // use the simple loop instead
+    stopTalk(ready.message || (ko ? "대화를 시작할 수 없어요." : "Couldn't start the conversation."));
+    return true;
+  }
+  if (!talkOn) { cleanupLive(); return true; }
+
+  showListenBubble();
+  ws.onmessage = (e) => (typeof e.data === "string" ? onLiveEvent(JSON.parse(e.data)) : playLive(e.data));
+  ws.onclose = () => { if (live.ws === ws) { cleanupLive(); if (talkOn) stopTalk(ko ? "대화가 끊겼어요." : "The conversation was disconnected."); } };
+  await startMic(ctx, stream);
+  live.tick = setInterval(liveTick, 120);
+  return true;
+}
+
+// Microphone -> 16 kHz 16-bit PCM, sent about every 100 ms.
+async function startMic(ctx, stream) {
+  const src = ctx.createMediaStreamSource(stream);
+  const onChunk = (f32) => {
+    let sum = 0; for (let i = 0; i < f32.length; i += 4) sum += f32[i] * f32[i];
+    const rms = Math.sqrt(sum / (f32.length / 4));
+    live.level = rms;
+    const speaking = ctx.currentTime < live.playAt;
+    const pcm = to16k(f32, ctx.sampleRate, speaking && rms < BARGE_IN);   // our own voice: send silence
+    live.buf.push(pcm); live.bufLen += pcm.length;
+    if (live.bufLen >= 1600 && live.ws?.readyState === 1) {
+      const out = new Int16Array(live.bufLen); let o = 0;
+      for (const b of live.buf) { out.set(b, o); o += b.length; }
+      live.buf = []; live.bufLen = 0;
+      live.ws.send(out.buffer);
+    }
+  };
+  if (ctx.audioWorklet) {
+    try {
+      const code = `class P extends AudioWorkletProcessor { process(i) { if (i[0] && i[0][0]) this.port.postMessage(i[0][0].slice(0)); return true; } }
+        registerProcessor("wiia-mic", P);`;
+      const blobUrl = URL.createObjectURL(new Blob([code], { type: "application/javascript" }));
+      await ctx.audioWorklet.addModule(blobUrl);
+      const node = new AudioWorkletNode(ctx, "wiia-mic");
+      node.port.onmessage = (e) => onChunk(e.data);
+      src.connect(node);
+      Object.assign(live, { src, node });
+      return;
+    } catch {}
+  }
+  const node = ctx.createScriptProcessor(2048, 1, 1);       // older browsers
+  node.onaudioprocess = (e) => onChunk(new Float32Array(e.inputBuffer.getChannelData(0)));
+  src.connect(node); node.connect(ctx.destination);
+  Object.assign(live, { src, node });
+}
+function to16k(f32, rate, mute) {
+  const ratio = rate / 16000, n = Math.floor(f32.length / ratio), out = new Int16Array(n);
+  if (mute) return out;
+  for (let i = 0; i < n; i++) {
+    const s = Math.max(-1, Math.min(1, f32[Math.floor(i * ratio)]));
+    out[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+  }
+  return out;
+}
+
+// The voice: 24 kHz 16-bit PCM pieces, scheduled one after another so there are no gaps.
+function playLive(data) {
+  const ctx = live.ctx; if (!ctx) return;
+  const pcm = new Int16Array(data);
+  if (!pcm.length) return;
+  const buf = ctx.createBuffer(1, pcm.length, 24000);
+  const ch = buf.getChannelData(0);
+  for (let i = 0; i < pcm.length; i++) ch[i] = pcm[i] / 32768;
+  const node = ctx.createBufferSource();
+  node.buffer = buf; node.connect(ctx.destination);
+  const at = Math.max(ctx.currentTime + 0.04, live.playAt);
+  node.start(at);
+  live.playAt = at + buf.duration;
+  live.sources.push(node);
+  node.onended = () => { live.sources = live.sources.filter((x) => x !== node); };
+  agentBubble();
+}
+function stopVoice() {
+  for (const n of live.sources) { try { n.stop(); } catch {} }
+  live.sources = []; live.playAt = 0;
+}
+
+function onLiveEvent(m) {
+  if (m.type === "user") {                       // what you are saying, as it is heard
+    finishAgent();
+    live.userText += m.text;
+    if (!listenEl) showListenBubble();
+    listenLive(live.userText.trim());
+  } else if (m.type === "agent") {               // what it is saying, as it says it
+    finishUser();
+    agentBubble();
+    live.agentText += m.text;
+    live.agentEl.querySelector(".said-text").textContent = live.agentText.trim();
+    scrollThread();
+  } else if (m.type === "answer") {              // the camera record behind the reply
+    finishUser();
+    attachRecord(agentBubble(), m.answer);
+  } else if (m.type === "interrupted") {         // you cut in: stop talking right away
+    stopVoice();
+    finishAgent(true);
+  } else if (m.type === "turn_complete") {
+    live.turnUserEl = null;                      // this turn's words can't be taken back any more
+    finishUser();
+    if (live.agentEl) live.agentEl.dataset.done = "1";
+  } else if (m.type === "ignored") {           // not Korean or English (or just noise): take this turn back
+    live.userText = "";
+    if (listenEl) listenLive("");
+    if (live.turnUserEl) { live.turnUserEl.remove(); live.turnUserEl = null; }   // words already posted
+    stopVoice();
+    if (live.agentEl) { live.agentEl.remove(); live.agentEl = null; live.agentText = ""; }
+  } else if (m.type === "end" && m.reason === "goodbye") {
+    // "Thank you" / "Stop" / "그만": let the short goodbye finish playing, then end quietly
+    if (live.ws) live.ws.onclose = null;
+    const waitForVoice = () => {
+      if (live.ctx && live.ctx.currentTime < live.playAt) setTimeout(waitForVoice, 150);
+      else stopTalk("");
+    };
+    waitForVoice();
+  } else if (m.type === "end") {
+    const ko = liveLang() === "ko";
+    const why = { idle: ko ? "조용해서 대화를 마쳤어요." : "Conversation ended because it was quiet.",
+      time: ko ? "대화 시간이 다 되어 마쳤어요. 다시 시작할 수 있어요." : "Time limit reached. Start a new conversation any time." };
+    stopTalk(why[m.reason] || "");
+  } else if (m.type === "error") {
+    stopTalk(m.message);
+  }
+}
+
+function agentBubble() {
+  if (live.agentEl) return live.agentEl;
+  finishUser();                 // the voice can arrive before its words: post what you said first
+  hideListenBubble();
+  const el = document.createElement("div");
+  el.className = "a live-agent";
+  el.append(answerHead(null, liveLang()));
+  const said = document.createElement("div");
+  said.className = "a-text said-text";
+  el.append(said);
+  $("log").append(el);
+  live.agentEl = el; live.agentText = "";
+  scrollThread();
+  return el;
+}
+function attachRecord(el, a) {
+  if (!a || el.querySelector("details")) return;
+  const ko = a.lang === "ko";
+  if (a.status) {
+    const tag = document.createElement("span");
+    tag.className = `badge tag t-${a.status}`;
+    tag.textContent = (ko ? LABEL_KO : LABEL)[a.status] || a.status;
+    el.querySelector(".a-head").append(tag);
+  }
+  const d = document.createElement("details");
+  const sum = document.createElement("summary");
+  sum.textContent = ko ? "카메라 기록 보기" : "What the camera recorded";
+  const p = document.createElement("p");
+  p.textContent = a.message;
+  d.append(sum, p);
+  el.append(d);
+}
+function finishUser() {
+  const text = live.userText.trim();
+  live.userText = "";
+  if (!text) return;
+  hideListenBubble();
+  live.turnUserEl = bubble("q", text, null, null, null, { voice: true });
+}
+function finishAgent(cut) {
+  if (!live.agentEl) return;
+  // a reply with no words and no camera record is an empty "…" bubble: don't leave it in the chat
+  if (!live.agentText.trim() && !live.agentEl.querySelector("details")) live.agentEl.remove();
+  else live.agentEl.classList.remove("speaking");
+  live.agentEl = null; live.agentText = "";
+}
+
+// Every 120 ms: show "I'm listening…" whenever it isn't talking, move the bars with your voice,
+// and show the speaking bars on its reply while the voice plays.
+function liveTick() {
+  if (!live.ctx) return;
+  const talking = live.ctx.currentTime < live.playAt;
+  if (live.agentEl) live.agentEl.classList.toggle("speaking", talking);
+  if (talking) return;
+  if (live.agentEl && live.agentEl.dataset.done) finishAgent();
+  if (!live.agentEl && !listenEl) showListenBubble();
+  listenLevel(live.level);
+}
+function showLiveConnecting(ko) {
+  showListenBubble();
+  listenEl.classList.add("thinking");
+  listenEl.querySelector(".lb-title").textContent = ko ? "연결하는 중…" : "Connecting…";
+  listenEl.querySelector(".lb-hint").textContent = ko ? "잠깐만요" : "One moment";
+}
+function cleanupLive() {
+  clearInterval(live.tick); live.tick = null;
+  stopVoice();
+  try { live.node?.disconnect(); live.src?.disconnect(); } catch {}
+  live.stream?.getTracks().forEach((t) => t.stop());
+  try { live.ctx?.close(); } catch {}
+  const ws = live.ws;
+  Object.assign(live, { ws: null, ctx: null, stream: null, src: null, node: null, buf: [], bufLen: 0 });
+  if (ws && ws.readyState <= 1) { try { ws.send(JSON.stringify({ type: "stop" })); } catch {} try { ws.close(); } catch {} }
+}
+function stopLive() {
+  finishUser();
+  finishAgent();
+  cleanupLive();
+  hideListenBubble();
+}
+if (TTS) TTS.onvoiceschanged = () => {};    // loads the browser's voice list early
+renderVoice();
+
 
 // ---------- Add a room ----------
-// Used by both the connect screen and the Rooms tab (they have their own inputs).
+// Used by both the connect screen and the Rooms page (they have their own inputs).
+function busy(btn, on, label) {
+  btn.disabled = on;
+  if (on) { btn.dataset.label = btn.innerHTML; btn.innerHTML = `<span class="spinner" aria-hidden="true"></span><span class="btn-label">${label}</span>`; }
+  else if (btn.dataset.label) btn.innerHTML = btn.dataset.label;
+}
 function wirePinForm(formId, camId, pinId, msgId) {
   $(formId).addEventListener("submit", async (e) => {
     e.preventDefault();
-    const msg = $(msgId);
+    const msg = $(msgId), btn = $(formId).querySelector("button[type=submit]");
+    const show = (text, kind) => { msg.textContent = text; msg.className = text ? `alert ${kind}` : "alert"; };
     const camera_id = $(camId).value.trim(), pin = $(pinId).value.trim();
-    if (!camera_id || !pin) { msg.textContent = "Enter both the camera ID and the PIN."; msg.classList.add("error"); return; }
-    msg.textContent = "Connecting…"; msg.classList.remove("error");
+    $(camId).setAttribute("aria-invalid", String(!camera_id));
+    $(pinId).setAttribute("aria-invalid", String(!pin));
+    if (!camera_id || !pin) { show("Enter both the camera ID and the PIN.", "error"); (camera_id ? $(pinId) : $(camId)).focus(); return; }
+    show("", "");
+    busy(btn, true, "Connecting…");
     try {
       const res = await fetch("api/room/connect", { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ camera_id, pin }) });
       const r = await res.json().catch(() => ({}));
-      if (!res.ok) { msg.textContent = r.detail || `Could not connect (${res.status})`; msg.classList.add("error"); return; }
+      if (!res.ok) { show(r.detail || `Could not connect (${res.status}).`, "error"); return; }
       addRoom({ id: r.device.id, name: r.device.name, key: r.room_key });
       $(camId).value = ""; $(pinId).value = "";
-      msg.textContent = `Added ${r.device.name}.`;
+      show(`Added ${r.device.name}.`, "success");
       switchRoom(r.room_key);
-    } catch (err) { msg.textContent = `Can't reach the server (${err.message}).`; msg.classList.add("error"); }
+    } catch (err) { show("Can't reach the server. Check your internet connection and try again.", "error"); }
+    finally { busy(btn, false); }
   });
 }
 function wireKeyForm(formId, inputId) {
   $(formId).addEventListener("submit", (e) => {
     e.preventDefault();
     const key = keyFrom($(inputId).value);
-    if (!key) return;
-    addRoom({ id: "", name: "New room", key: key });
+    if (!key) { $(inputId).focus(); return; }
+    addRoom({ id: "", name: "", key: key });
     $(inputId).value = "";
     switchRoom(key);   // loadAll() checks the key and goes back to the connect screen if it's wrong
   });
@@ -543,38 +2482,51 @@ wireKeyForm("gate-keyform", "gate-roomkey");
 wireKeyForm("keyform", "roomkey");
 
 // ---------- Storage: delete history ----------
-let wipeArmed = false;
 $("wipe").addEventListener("click", async () => {
   if (!roomKey) { $("storemsg").textContent = "Choose a room first."; return; }
-  if (!wipeArmed) {   // ask twice, so it isn't deleted by accident
-    wipeArmed = true; $("wipe").textContent = "Tap again to delete all records";
-    setTimeout(() => { wipeArmed = false; $("wipe").textContent = "Delete this room’s history"; }, 4000);
-    return;
-  }
-  wipeArmed = false; $("wipe").textContent = "Delete this room’s history";
-  try { const r = await api("api/room/history", { method: "DELETE" }); $("storemsg").textContent = `Deleted ${r.deleted_photos} photos’ records.`; loadAll(); }
-  catch (e) { $("storemsg").textContent = e.message; }
+  const ok = await confirmAction({ title: "Delete this room's history?",
+    text: `All item records and recent searches of “${$("storename").textContent}” will be deleted. This cannot be undone. The camera, its ID and PIN, and any test photos saved from the camera stay (removing the camera deletes those).`,
+    ok: "Delete history" });
+  if (!ok) return;
+  busy($("wipe"), true, "Deleting…");
+  try {
+    const r = await api("api/room/history", { method: "DELETE" });
+    $("storemsg").className = "msg success";
+    $("storemsg").textContent = `Deleted ${r.deleted_photos} photos’ records.`;
+    clearRecent(); clearThread(); loadAll();
+  } catch (e) { $("storemsg").className = "msg error"; $("storemsg").textContent = e.message; }
+  finally { busy($("wipe"), false); $("wipe").disabled = !roomId; }
 });
 
 // ---------- Load everything for the current room ----------
 function when(iso) { return iso ? new Date(iso).toLocaleString() : "none yet"; }
 
 async function loadAll() {
-  renderRooms();
-  if (!roomKey) { setConnected(false); resetRoomInfo(); return; }
-
+  if (!roomKey) { renderRooms(); setConnected(false); resetRoomInfo(); return; }
+  const key = roomKey;
+  connecting = true; renderRooms(); renderRoomStatus(null, "connecting");
+  let r;
+  try { r = await api("api/room"); } catch (e) { r = e; }
+  connecting = false;
+  if (key !== roomKey) return;              // another room was picked meanwhile
   try {
-    const r = await api("api/room");
+    if (r instanceof Error) throw r;
     const dev = r.device;
     // keep the saved name and camera ID up to date
     const saved = rooms.find((x) => x.key === roomKey);
     if (saved && (saved.name !== dev.name || saved.id !== dev.id)) { saved.name = dev.name; saved.id = dev.id; saveRooms(); renderRooms(); }
-    $("title").textContent = `— ${dev.name}`;
+    roomId = dev.id;
+    renderRooms();
     document.title = `where-is-it AI — ${dev.name}`;
     $("storename").textContent = dev.name;
+    $("wipe").disabled = false;
     $("st-photos").textContent = r.photos;
     $("st-last").textContent = when(dev.last_photo_at);
     $("st-created").textContent = new Date(dev.created_at).toLocaleDateString();
+    renderRoomStatus(dev);
+    renderRecent();
+    voiceInfo = r.voice || voiceInfo;
+    renderVoice();
     setConnected(true);
   } catch (e) {
     resetRoomInfo();
@@ -583,6 +2535,7 @@ async function loadAll() {
       return;
     }
     setConnected(true);       // server hiccup: keep the page, the Ask box shows the error
+    renderRooms(); renderRoomStatus(null, "unavailable");
   }
 
   try {
@@ -591,8 +2544,9 @@ async function loadAll() {
     for (const o of data.objects) {
       if (o.key_item === false) continue;   // quick buttons only for the 7 key items
       const b = document.createElement("button");
-      b.type = "button";
+      b.type = "button"; b.className = "chip";
       b.textContent = o.display;
+      b.setAttribute("aria-label", `Ask: Where ${o.display.endsWith("s") ? "are" : "is"} my ${o.display}?`);
       b.onclick = () => ask(`Where ${o.display.endsWith("s") ? "are" : "is"} my ${o.display}?`);
       $("quick").append(b);
     }
@@ -600,14 +2554,22 @@ async function loadAll() {
 }
 
 function resetRoomInfo() {
-  $("title").textContent = "";
   document.title = "where-is-it AI";
-  $("storename").textContent = "no room yet";
+  $("storename").textContent = "no room connected";
+  $("wipe").disabled = true;
   $("quick").innerHTML = "";
   ["st-photos", "st-last", "st-created"].forEach((id) => { $(id).textContent = "—"; });
+  renderRoomStatus(null);
 }
 
+roomId = (rooms.find((r) => r.key === roomKey) || {}).id || "";
+renderRecent();
 setConnected(!!roomKey);   // show the right screen right away; loadAll() then checks the saved room
+renderLegal();
+if (readStorage("wiia_open_tab", "") === "rooms") {   // "Rooms" was picked on the camera page
+  try { localStorage.removeItem("wiia_open_tab"); } catch {}
+  if (roomKey) showTab("rooms");
+}
 loadAll();
 </script>
 </body>

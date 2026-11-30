@@ -35,10 +35,11 @@ def test_different_names_answered_together(settings):
     assert "glass" not in ask("where is my water bottle").message
 
 
-def test_seen_at_different_times_lists_each(settings):
+def test_seen_at_different_times_uses_newest_photo_only(settings):
+    # older photos are the same bottle seen again (described differently): never added up
     a = engine(settings, [(30, [WB]), (10, [BB]), (0, [])])("where is my bottle")
-    assert a.status == "last_seen" and "2 different" in a.message
-    assert "white water bottle on the desk" in a.message and "blue water bottle on the shelf" in a.message
+    assert a.status == "last_seen" and "different" not in a.message
+    assert "on the shelf" in a.message and "on the desk" not in a.message
 
 
 def test_visible_now_tells_only_the_current_view(settings):
@@ -54,8 +55,8 @@ def test_same_item_not_listed_twice(settings):
 
 def test_earphones(settings):
     ask = engine(settings, [(30, [AP]), (10, [WE]), (0, [])])
-    a = ask("where are my earphones")
-    assert "white airpods case on the desk" in a.message and "black wired earphones on the bed" in a.message
+    a = ask("where are my earphones")                       # newest photo with earphones only
+    assert "on the bed" in a.message and "on the desk" not in a.message
     assert "on the desk" in ask("where are my airpods").message and "on the bed" not in ask("where are my airpods").message
     assert "on the bed" in ask("where are my wired earphones").message
 
@@ -71,3 +72,17 @@ def test_airpods_sent_as_other_go_to_earphones(settings):
     reply = json.dumps({"detections": [{"category": "other", "name": "airpods", "location": "on the desk",
                                         "confidence": 0.9}]})
     assert [d.object for d in parse_response(reply, settings)] == ["earphones"]
+
+
+def test_one_wallet_described_differently_in_each_photo(settings):
+    # the detector names the same wallet a bit differently each time: still ONE wallet
+    w = lambda ap, c, loc: ("wallet", ap, c, loc)
+    ask = engine(settings, [(4, [w("small lavender folding wallet", "lavender", "next to the coffee cup")]),
+                            (3, [w("white folded wallet", "white", "next to the laptop")]),
+                            (2, [w("light pink trifold wallet", "pink", "on the table by the laptop")]),
+                            (0, [])])
+    a = ask("where is my wallet")
+    assert a.status == "last_seen" and "different" not in a.message
+    assert "on the table by the laptop" in a.message and "coffee cup" not in a.message
+    k = ask("내 지갑 어디 있어?")
+    assert "서로 다른" not in k.message and "개를" not in k.message

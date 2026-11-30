@@ -79,8 +79,17 @@ def build_prompt(settings: Settings) -> str:
         f"background: small items up to about {settings.gemini_max_distance_m:g} metres from the camera "
         f"(on far tables, shelves, beds, chairs and the floor) must be found too.\n"
         + (tile_note(settings.gemini_tiles) if settings.gemini_tiles > 1 else "") +
+        _hints(settings) +
         "Only report objects that are actually visible. If there are none, return an empty list."
     )
+
+
+def _hints(settings: Settings) -> str:
+    """Naming guidance from config.yaml gemini.name_hints: which look-alike objects to tell apart."""
+    if not settings.gemini_name_hints:
+        return ""
+    return "Naming guidance (look closely before choosing a name):\n" + \
+        "".join(f"- {h}\n" for h in settings.gemini_name_hints)
 
 
 def tile_note(n: int) -> str:

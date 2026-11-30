@@ -4,3 +4,8 @@ __pycache__/
 data/
 .env
 **/.DS_Store
+
+# camera bridge: real camera tokens and passwords
+capture/cameras.yaml
+capture/.env
+test_frame.jpg

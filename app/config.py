@@ -50,6 +50,7 @@ class Settings:
     gemini_tiles: int = 2                 # 2 = also send 4 zoomed-in parts (sees far/small items)
     gemini_max_distance_m: float = 3.0    # look for items up to about this far from the camera
     gemini_timeout_s: float = 30
+    gemini_name_hints: tuple[str, ...] = ()   # extra naming guidance for Gemini (what looks like what)
     rag_enabled: bool = True              # hybrid RAG fallback for questions the rules can't answer
     rag_model: str = ""                   # "" = same as gemini_model
     rag_lookback_days: int = 7
@@ -61,6 +62,30 @@ class Settings:
     gemini_max_objects: int = 40
     invite_code: str = ""            # needed to set up a new camera (WIIA_INVITE_CODE)
     max_devices: int = 20
+    places: dict[str, list[str]] = field(default_factory=dict)        # place -> other words for it
+    confusable_places: list[list[str]] = field(default_factory=list)  # places people mix up
+    # voice: natural speech (Gemini TTS) and transcription for browsers without speech recognition
+    tts_enabled: bool = True
+    tts_model: str = "gemini-3.8-flash-tts"
+    tts_voices: tuple[str, ...] = ("Kore", "Puck")
+    tts_voice_labels: tuple[tuple[str, str], ...] = (("Female", "Kore"), ("Male", "Puck"))
+    tts_voice_en: str = "Kore"
+    tts_voice_ko: str = "Kore"
+    tts_style: str = ""
+    tts_max_chars: int = 700
+    tts_timeout_s: float = 20
+    transcribe_enabled: bool = True
+    transcribe_model: str = ""       # "" = same as gemini_model
+    transcribe_max_seconds: int = 20
+    # live conversation (Talk mode): Gemini Live speech-to-speech, relayed by this server
+    live_enabled: bool = True
+    live_model: str = "gemini-3.8-live"
+    live_max_minutes: int = 10          # one conversation at most this long
+    live_idle_seconds: int = 60         # ends after this long with nobody speaking
+    live_max_sessions: int = 4          # conversations at the same time on this server (cost guard)
+    reply_enabled: bool = True       # Talk mode: Gemini words the spoken reply like a person (voice.reply_text)
+    reply_model: str = ""            # "" = same as gemini_model
+    reply_timeout_s: float = 8
 
 
 def parse_same_items(raw: dict) -> dict[str, str]:
@@ -87,6 +112,7 @@ def load_settings(path: str | os.PathLike | None = None) -> Settings:
     search = raw.get("search", {}) or {}
     loc = raw.get("location", {}) or {}
     devices = raw.get("devices", {}) or {}
+    voice = raw.get("voice", {}) or {}
 
     objects = {}
     for key, o in (raw.get("objects") or {}).items():
@@ -123,7 +149,9 @@ def load_settings(path: str | os.PathLike | None = None) -> Settings:
         gemini_tiles=max(1, min(3, int(gem.get("tiles", 2)))),
         gemini_max_distance_m=float(gem.get("max_distance_m", 3.0)),
         gemini_timeout_s=float(gem.get("timeout_seconds", 30)),
-        rag_enabled=bool(rag.get("enabled", True)),
+        gemini_name_hints=tuple(str(h).strip() for h in (gem.get("name_hints") or []) if str(h).strip()),
+        rag_enabled=os.environ.get("WIIA_RAG_ENABLED", str(rag.get("enabled", True))).strip().lower()
+        not in ("0", "false", "no", "off"),
         rag_model=str(rag.get("model") or ""),
         rag_lookback_days=int(rag.get("lookback_days", 7)),
         rag_max_records=int(rag.get("max_records", 40)),
@@ -134,14 +162,53 @@ def load_settings(path: str | os.PathLike | None = None) -> Settings:
         gemini_max_objects=int(gem.get("max_objects", 40)),
         invite_code=os.environ.get("WIIA_INVITE_CODE", str(devices.get("invite_code", ""))),
         max_devices=int(devices.get("max_devices", 20)),
+        places={str(k).lower(): [str(w).lower() for w in (v or [])] for k, v in (raw.get("places") or {}).items()},
+        confusable_places=[[str(p).lower() for p in grp] for grp in (raw.get("confusable_places") or [])],
+        tts_enabled=_flag(os.environ.get("WIIA_TTS_ENABLED", voice.get("tts_enabled", True))),
+        tts_model=str(voice.get("tts_model") or "gemini-3.8-flash-tts"),
+        tts_voices=tuple(name for _, name in _voice_choices(voice.get("voices"))),
+        tts_voice_labels=_voice_choices(voice.get("voices")),
+        tts_voice_en=str(voice.get("voice_en") or "Kore"),
+        tts_voice_ko=str(voice.get("voice_ko") or "Kore"),
+        tts_style=str(voice.get("style") or "").strip(),
+        tts_max_chars=int(voice.get("max_chars", 700)),
+        tts_timeout_s=float(voice.get("timeout_seconds", 20)),
+        transcribe_enabled=_flag(voice.get("transcribe_enabled", True)),
+        transcribe_model=str(voice.get("transcribe_model") or ""),
+        transcribe_max_seconds=int(voice.get("transcribe_max_seconds", 20)),
+        live_enabled=_flag(os.environ.get("WIIA_LIVE_ENABLED", voice.get("live_enabled", True))),
+        live_model=str(voice.get("live_model") or "gemini-3.8-live"),
+        live_max_minutes=int(voice.get("live_max_minutes", 10)),
+        live_idle_seconds=int(voice.get("live_idle_seconds", 60)),
+        live_max_sessions=int(voice.get("live_max_sessions", 4)),
+        reply_enabled=_flag(os.environ.get("WIIA_REPLY_ENABLED", voice.get("reply_enabled", True))),
+        reply_model=str(voice.get("reply_model") or ""),
+        reply_timeout_s=float(voice.get("reply_timeout_seconds", 8)),
     )
     if s.model_type not in ("gemini", "none"):
         raise ValueError("detection.model_type must be 'gemini' or 'none'")
     if s.location_mode not in ("auto", "zones"):
         raise ValueError("location.mode must be 'auto' or 'zones'")
+    for grp in s.confusable_places:
+        for p in grp:
+            if p not in s.places:
+                raise ValueError(f"confusable_places: {p!r} is not listed under places")
     if s.store_threshold > s.confirm_threshold:
         raise ValueError("store_threshold must be <= confirm_threshold")
     return s
+
+
+def _voice_choices(raw) -> tuple[tuple[str, str], ...]:
+    """config.yaml voices: {Female: Kore, Male: Puck} -> (("Female", "Kore"), ...); a plain list keeps the names."""
+    if isinstance(raw, dict) and raw:
+        return tuple((str(label), str(name)) for label, name in raw.items())
+    if isinstance(raw, list) and raw:
+        return tuple((str(n), str(n)) for n in raw)
+    return (("Female", "Kore"), ("Male", "Puck"))
+
+
+def _flag(value) -> bool:
+    return str(value).strip().lower() not in ("0", "false", "no", "off", "")
 
 
 def parse_zones(items: list) -> list[Zone]:

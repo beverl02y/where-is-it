@@ -2,213 +2,985 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
 <title>where-is-it AI Camera</title>
-<meta name="color-scheme" content="light">
+<script>
+  // Apply the saved day / night choice before the page is drawn (shared with the main page).
+  try {
+    if (localStorage.getItem("wiia_theme") === "night") document.documentElement.dataset.theme = "night";
+  } catch {}
+</script>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M3.5 10.5V8A4.5 4.5 0 0 1 8 3.5h2.5M21.5 3.5H24A4.5 4.5 0 0 1 28.5 8v2.5M28.5 21.5V24a4.5 4.5 0 0 1-4.5 4.5h-2.5M10.5 28.5H8A4.5 4.5 0 0 1 3.5 24v-2.5' fill='none' stroke='%2313213d' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M16 23c-3-3.4-4.6-6-4.6-8.7a4.6 4.6 0 0 1 9.2 0c0 2.7-1.6 5.3-4.6 8.7ZM16 12.6a1.7 1.7 0 1 0 0 3.4a1.7 1.7 0 1 0 0-3.4Z' fill='%23f2a33a' fill-rule='evenodd'/%3E%3C/svg%3E">
 <style>
-  /* Colours from the new design (navy + blue). The old names (--accent, --bad …) are kept so the page code still works. */
-  :root {
-    --ink: #0d1b2e; --muted: #55637a; --navy: #0f2a5f; --navy-hover: #17397d; --blue: #2c63e0;
-    --tint: #f3f6fc; --tint-strong: #e6edfb; --line: #dbe3f0; --white: #ffffff; --red: #a32626; --red-bg: #fbe9e9;
-    --bg: var(--white); --card: var(--tint); --accent: var(--navy); --bad: var(--red); --chip: var(--tint-strong);
-  }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0; background: var(--white); color: var(--ink); font-size: 16px; line-height: 1.5;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Apple SD Gothic Neo", "Helvetica Neue", Arial, sans-serif;
-    -webkit-font-smoothing: antialiased;
-  }
-  main { max-width: 960px; margin: 0 auto; padding: 0 24px 48px; }
-  :focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+/* =====================================================================
+   Design tokens — the same block is used by index.html and camera.html
+   ===================================================================== */
+:root {
+  --color-primary: #315C9E; --color-primary-hover: #274D87; --color-primary-soft: #EDF3FA; --color-on-primary: #FFFFFF;
+  --color-brand-navy: #142B52; --color-brand-accent: #F2A33A;
+  --color-background: #F8F9FC; --color-surface: #FFFFFF; --color-surface-secondary: #F1F4F8; --color-surface-hover: #E9EEF5;
+  --color-text-primary: #172438; --color-text-secondary: #5B6B80; --color-text-muted: #617085;
+  --color-border: #E1E7EF; --color-border-strong: #CBD5E1;
+  --color-success: #15803D; --color-success-soft: #ECFDF3;
+  --color-warning: #A1490A; --color-warning-soft: #FFF8E6;
+  --color-error: #B91C1C; --color-error-soft: #FEF2F2;
+  --color-focus: #315C9E; --color-backdrop: rgba(15, 25, 45, 0.42);
 
-  .brand { display: flex; align-items: center; gap: 10px; padding: 20px 0; color: var(--navy); font-weight: 700; text-decoration: none; }
-  .brand svg { width: 30px; height: 30px; flex: none; }
-  .wordmark { font-weight: 800; letter-spacing: -0.02em; color: #13213d; white-space: nowrap; }
-  .wordmark .dash { color: #f2a33a; }
-  .wordmark .ai { display: inline-block; margin-left: 2px; padding: 0 5px; border: 1.5px solid #13213d; border-radius: 5px; font-size: 0.75em; line-height: 1.4; vertical-align: 1px; letter-spacing: 0; }
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Apple SD Gothic Neo", "Noto Sans KR", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --text-xs: 0.75rem; --text-sm: 0.8125rem; --text-base: 0.9375rem; --text-md: 1rem; --text-lg: 1.125rem; --text-xl: 1.25rem;
 
-  h1 { margin: 12px 0 8px; font-size: clamp(1.75rem, 5vw, 2.5rem); line-height: 1.15; letter-spacing: -0.03em; font-weight: 800; }
-  h2 { margin: 0 0 12px; font-size: 1.125rem; letter-spacing: -0.015em; }
-  h2::before { content: ""; display: block; width: 44px; height: 3px; margin-bottom: 12px; background: var(--blue); }
-  .sub { margin: 0 0 20px; color: var(--muted); font-size: 1.0625rem; }
-  .card { margin-top: 16px; padding: 24px; background: var(--tint); border-radius: 14px; }
-  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
-  .muted, #last { color: var(--muted); font-size: 0.9375rem; }
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 20px; --space-6: 24px;
+  --space-8: 32px; --space-10: 40px; --space-12: 48px; --space-16: 64px;
 
-  input, select, textarea {
-    font: inherit; min-height: 48px; padding: 10px 14px; color: var(--ink);
-    background: var(--white); border: 1.5px solid #b5c2d6; border-radius: 8px;
-  }
-  input { flex: 1; min-width: 0; }
-  input::placeholder, textarea::placeholder { color: #6b788c; }
-  input:focus, select:focus, textarea:focus { outline: 3px solid rgba(44, 99, 224, 0.3); border-color: var(--blue); }
+  --radius-sm: 8px; --radius-md: 10px; --radius-lg: 14px; --radius-xl: 16px; --radius-pill: 999px;
+  --shadow-sm: 0 1px 2px rgba(20, 43, 82, 0.06);
+  --shadow-md: 0 4px 16px rgba(20, 43, 82, 0.08);
+  --shadow-lg: 0 20px 48px rgba(20, 43, 82, 0.18);
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1); --dur-fast: 150ms; --dur: 200ms;
 
-  button {
-    font: inherit; min-height: 48px; padding: 10px 18px; border: 1.5px solid var(--navy); border-radius: 8px;
-    background: var(--navy); color: var(--white); font-weight: 600; cursor: pointer;
-  }
-  button:hover { background: var(--navy-hover); border-color: var(--navy-hover); }
-  button:disabled { opacity: 0.55; cursor: not-allowed; }
-  button.ghost { background: var(--white); color: var(--navy); }
-  button.ghost:hover { background: var(--tint-strong); border-color: var(--navy); }
-  button.danger { background: var(--white); color: var(--red); border-color: var(--red); }
-  button.danger:hover { background: var(--red-bg); }
-  button.small { min-height: 32px; padding: 4px 12px; font-size: 0.85rem; }
+  --sidebar-w: 248px; --sidebar-w-collapsed: 68px; --topbar-h: 60px; --content-w: 760px;
+}
+:root[data-theme="night"] {
+  color-scheme: dark;
+  --color-primary: #8AB0F5; --color-primary-hover: #A6C3F8; --color-primary-soft: #1B2840; --color-on-primary: #0B1424;
+  --color-brand-navy: #DCE6F8;
+  --color-background: #0B111C; --color-surface: #121A28; --color-surface-secondary: #182234; --color-surface-hover: #1F2B40;
+  --color-text-primary: #E6ECF5; --color-text-secondary: #A6B2C4; --color-text-muted: #8E9BAE;
+  --color-border: #243147; --color-border-strong: #34445E;
+  --color-success: #5BD08F; --color-success-soft: #11281C;
+  --color-warning: #F2C26B; --color-warning-soft: #2D2410;
+  --color-error: #FF9D9D; --color-error-soft: #33181C;
+  --color-focus: #8AB0F5; --color-backdrop: rgba(0, 0, 0, 0.6);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3); --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.35); --shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.55);
+}
 
-  .err { color: var(--red); }
-  .hidden { display: none; }
-  ul, ol { margin: 8px 0 0; padding-left: 20px; color: var(--muted); font-size: 0.9375rem; }
-  details summary { cursor: pointer; }
-  b { color: var(--navy); }
-</style>
-<style>
-  /* ---------- Scan screen ---------- */
-  /* The box takes the shape of the picture (wide or tall); JS sets aspect-ratio once the camera runs */
-  .viewer { position: relative; width: 100%; aspect-ratio: 16 / 9; max-height: 78vh; overflow: hidden; background: #000; border-radius: 12px; }
-  /* "contain" shows the WHOLE photo that is sent to the AI (nothing is cut off) */
-  .viewer video { display: block; width: 100%; height: 100%; object-fit: contain; }
-  .viewer-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; margin: 0; padding: 24px;
-                  color: #c9d4ea; text-align: center; pointer-events: none; }
-  .viewer-empty b { color: var(--white); }
-  body.running .viewer-empty { display: none; }
-  .viewer-bar { position: absolute; left: 0; right: 0; bottom: 0; display: none; align-items: center; justify-content: space-between; gap: 12px;
-                padding: 12px 14px; background: linear-gradient(transparent, rgba(0, 0, 0, 0.7)); color: var(--white); font-size: 0.875rem; font-weight: 600; }
-  body.running .viewer-bar { display: flex; }
-  #livestatus { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #livestatus::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 50%; background: #39d98a; }
-  .stop-on-video { flex: none; min-width: 96px; background: var(--red); border-color: var(--red); }
-  .stop-on-video:hover { background: #861e1e; border-color: #861e1e; }
+/* =====================================================================
+   Base
+   ===================================================================== */
+*, *::before, *::after { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0; background: var(--color-background); color: var(--color-text-primary);
+  font-family: var(--font-sans); font-size: var(--text-md); line-height: 1.5;
+  -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
+}
+h1, h2, h3, p { margin: 0; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; background: none; border: 0; padding: 0; }
+button:disabled { cursor: not-allowed; }
+a { color: var(--color-primary); }
+svg.i { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+[hidden] { display: none !important; }
+.visually-hidden { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.skip-link { position: absolute; left: var(--space-3); top: -60px; z-index: 400; padding: var(--space-2) var(--space-4); border-radius: var(--radius-sm);
+  background: var(--color-surface); color: var(--color-text-primary); box-shadow: var(--shadow-md); transition: top var(--dur-fast) var(--ease); }
+.skip-link:focus { top: var(--space-3); }
 
-  /* Once the camera runs, JS sets --ar (video width / height). The box matches that shape exactly:
-     as wide as possible, but never taller than 78vh (then it gets narrower and is centred), so no black bars. */
-  .viewer.fit { width: min(100%, calc(78vh * var(--ar))); height: auto; aspect-ratio: var(--ar); max-height: none; margin: 0 auto; }
-  /* Phone held upright, camera not running yet: a tall scan screen */
-  @media (orientation: portrait) and (max-width: 800px) {
-    main { padding: 0 12px 40px; }
-    .viewer:not(.fit) { aspect-ratio: auto; height: 72vh; }
-  }
-  /* Phone turned sideways: while the camera runs, the scan screen fills the whole screen */
-  @media (orientation: landscape) and (max-height: 600px) {
-    .viewer { aspect-ratio: auto; height: 85vh; }
-    body.running { overflow: hidden; }
-    body.running .viewer { position: fixed; inset: 0; z-index: 100; width: 100%; height: 100%; max-height: none; margin: 0; border-radius: 0; }
-  }
-  #status { font-weight: 600; }
-  .who { font-weight: 600; color: var(--navy); }
-  .link { margin: 8px 0; padding: 10px; background: var(--white); border: 1px solid var(--line); border-radius: 8px;
-          font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.8rem; word-break: break-all; }
-  .bigid { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 1.125rem; font-weight: 700; letter-spacing: 0.04em; color: var(--navy); }
-  .bigid.err { color: var(--red); }
-  /* Camera ID + PIN strip at the top */
-  .idbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 28px; margin: 0 0 16px; padding: 10px 16px; background: var(--tint); border-radius: 10px; }
-  .idbar .label { color: var(--muted); font-size: 0.8125rem; margin-right: 8px; }
-  .idbar > div { display: flex; align-items: center; }
-  button.eye { display: inline-flex; align-items: center; justify-content: center; width: 32px; min-height: 32px; margin-left: 6px; padding: 0; border: 0; background: none; color: var(--muted); }
-  button.eye:hover { background: var(--tint-strong); color: var(--navy); border: 0; }
-  button.eye svg { width: 18px; height: 18px; }
-  button.eye[hidden], button.eye svg[hidden] { display: none; }
+/* ---------- Brand ---------- */
+.brand { display: inline-flex; align-items: center; gap: 10px; min-width: 0; color: var(--color-brand-navy); text-decoration: none; }
+.brand .logo { width: 28px; height: 28px; flex: none; }
+.wordmark { font-weight: 800; font-size: var(--text-md); letter-spacing: -0.02em; white-space: nowrap; color: var(--color-brand-navy); }
+.wordmark .dash { color: var(--color-brand-accent); }
+.wordmark .ai { display: inline-block; margin-left: 2px; padding: 0 5px; border: 1.5px solid currentColor; border-radius: 5px; font-size: 0.72em; line-height: 1.45; vertical-align: 1px; letter-spacing: 0; }
+
+/* =====================================================================
+   Components
+   ===================================================================== */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); min-height: 44px; padding: 0 var(--space-4);
+  border: 1px solid transparent; border-radius: var(--radius-md); font-size: var(--text-base); font-weight: 600; white-space: nowrap;
+  transition: background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease); }
+.btn:active:not(:disabled) { transform: translateY(1px); }
+.btn:disabled { opacity: 0.55; }
+.btn-primary { background: var(--color-primary); color: var(--color-on-primary); }
+.btn-primary:hover:not(:disabled) { background: var(--color-primary-hover); }
+.btn-secondary { background: var(--color-surface); color: var(--color-text-primary); border-color: var(--color-border-strong); }
+.btn-secondary:hover:not(:disabled) { background: var(--color-surface-hover); }
+.btn-ghost { color: var(--color-text-secondary); }
+.btn-ghost:hover:not(:disabled) { background: var(--color-surface-hover); color: var(--color-text-primary); }
+.btn-danger { background: var(--color-surface); color: var(--color-error); border-color: color-mix(in srgb, var(--color-error) 45%, transparent); }
+.btn-danger:hover:not(:disabled) { background: var(--color-error-soft); }
+.btn-danger-solid { background: var(--color-error); color: #fff; }
+.btn-danger-solid:hover:not(:disabled) { background: color-mix(in srgb, var(--color-error) 85%, #000); }
+:root[data-theme="night"] .btn-danger-solid { color: #1a0b0d; }
+.btn-sm { min-height: 36px; padding: 0 var(--space-3); font-size: var(--text-sm); border-radius: var(--radius-sm); }
+.btn-block { width: 100%; }
+.btn .i { width: 18px; height: 18px; }
+.icon-btn { display: inline-grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: var(--radius-sm); color: var(--color-text-secondary);
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
+.icon-btn:hover { background: var(--color-surface-hover); color: var(--color-text-primary); }
+.link-btn { min-height: 32px; padding: 0 var(--space-2); border-radius: var(--radius-sm); color: var(--color-text-secondary); font-size: var(--text-sm); font-weight: 500; }
+.link-btn:hover { color: var(--color-text-primary); background: var(--color-surface-hover); }
+
+/* spinner (loading) */
+.spinner { width: 16px; height: 16px; flex: none; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: spin 0.7s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.btn.loading .btn-label { opacity: 0.85; }
+
+/* form fields */
+.field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.field-label { font-size: var(--text-sm); font-weight: 600; color: var(--color-text-primary); }
+.field-hint { font-size: var(--text-sm); color: var(--color-text-secondary); }
+.input, .select {
+  width: 100%; min-height: 44px; padding: 0 var(--space-3); background: var(--color-surface); color: var(--color-text-primary);
+  border: 1px solid var(--color-border-strong); border-radius: var(--radius-md); font-size: var(--text-md);
+  transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
+}
+.input::placeholder { color: var(--color-text-muted); }
+.input:hover, .select:hover { border-color: color-mix(in srgb, var(--color-border-strong) 60%, var(--color-text-muted)); }
+.input:focus, .select:focus { outline: none; border-color: var(--color-primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 22%, transparent); }
+.input[aria-invalid="true"] { border-color: var(--color-error); }
+.select { appearance: none; -webkit-appearance: none; padding-right: 36px; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2364748B' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 10px center; background-size: 18px; }
+.field-row { display: flex; gap: var(--space-3); flex-wrap: wrap; }
+.field-row > .field { flex: 1 1 180px; }
+.field-row > .field.narrow { flex: 0 1 140px; }
+
+/* messages */
+.msg { font-size: var(--text-sm); color: var(--color-text-secondary); }
+.msg:empty { display: none; }
+.msg.error, .meta.error { color: var(--color-error); }
+.msg.success { color: var(--color-success); }
+.alert { display: flex; gap: var(--space-2); align-items: flex-start; padding: var(--space-3); border-radius: var(--radius-md); font-size: var(--text-sm); }
+.alert:empty { display: none; }
+.alert.error { background: var(--color-error-soft); color: var(--color-error); }
+.alert.success { background: var(--color-success-soft); color: var(--color-success); }
+.alert.warn { background: var(--color-warning-soft, #fff4e0); color: var(--color-warning, #8a5300); }
+
+/* cards */
+.card { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: var(--space-6); box-shadow: var(--shadow-sm); }
+.card + .card { margin-top: var(--space-4); }
+.card-title { font-size: var(--text-lg); font-weight: 650; letter-spacing: -0.01em; }
+.card-sub { margin-top: var(--space-1); color: var(--color-text-secondary); font-size: var(--text-base); }
+
+/* status badges: pill, dot + text (never colour alone) */
+.badge { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; min-height: 24px; border-radius: var(--radius-pill);
+  font-size: var(--text-xs); font-weight: 600; letter-spacing: 0.01em; white-space: nowrap; background: var(--color-surface-secondary); color: var(--color-text-secondary); }
+.badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
+.badge.success, .t-current { background: var(--color-success-soft); color: var(--color-success); }
+.badge.info, .t-last_seen { background: var(--color-primary-soft); color: var(--color-primary); }
+.badge.warning, .t-possible, .t-clarify { background: var(--color-warning-soft); color: var(--color-warning); }
+.badge.neutral, .t-not_found, .t-unsupported, .t-info { background: var(--color-surface-secondary); color: var(--color-text-secondary); }
+.badge.error, .t-error { background: var(--color-error-soft); color: var(--color-error); }
+
+/* =====================================================================
+   App shell: sidebar + main
+   ===================================================================== */
+.shell { display: flex; height: 100dvh; overflow: hidden; }
+.sidebar {
+  position: relative; z-index: 60; display: flex; flex-direction: column; flex: none; width: var(--sidebar-w); height: 100%;
+  background: var(--color-surface); border-right: 1px solid var(--color-border); overflow: hidden;
+  transition: width var(--dur) var(--ease), transform var(--dur) var(--ease);
+}
+.sidebar-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); height: var(--topbar-h); padding: 0 var(--space-3) 0 var(--space-4); flex: none; }
+.sidebar-close { display: none; }
+.sidebar-body { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: var(--space-2) var(--space-3) var(--space-3); display: flex; flex-direction: column; gap: var(--space-1); }
+.sidebar-foot { flex: none; padding: var(--space-3); border-top: 1px solid var(--color-border); }
+.nav-item {
+  position: relative; display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: 40px; padding: 0 var(--space-3);
+  border-radius: var(--radius-sm); color: var(--color-text-secondary); font-size: var(--text-base); font-weight: 500; text-decoration: none; text-align: left;
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.nav-item:hover { background: var(--color-surface-hover); color: var(--color-text-primary); }
+.nav-item.active { background: var(--color-primary-soft); color: var(--color-primary); font-weight: 600; }
+.nav-item:disabled { opacity: 0.45; pointer-events: none; }
+.nav-item .nav-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nav-new { margin-bottom: var(--space-2); border: 1px solid var(--color-border); color: var(--color-text-primary); font-weight: 600; }
+.nav-new:hover { border-color: var(--color-border-strong); }
+.nav-section { margin-top: var(--space-5); }
+.nav-section-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: 0 var(--space-1) var(--space-1) var(--space-3); min-height: 32px; }
+.nav-section-title { font-size: var(--text-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--color-text-muted); }
+.recent-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.recent-item { display: flex; flex-direction: column; align-items: flex-start; gap: 0; width: 100%; padding: 6px var(--space-3); border-radius: var(--radius-sm); text-align: left;
+  color: var(--color-text-primary); transition: background-color var(--dur-fast) var(--ease); }
+.recent-item:hover { background: var(--color-surface-hover); }
+.recent-q { display: block; width: 100%; font-size: var(--text-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recent-t { font-size: var(--text-xs); color: var(--color-text-muted); }
+.recent-empty { padding: var(--space-1) var(--space-3); font-size: var(--text-sm); color: var(--color-text-muted); }
+
+/* collapsed sidebar (desktop): icons only, labels become tooltips */
+.sb-collapsed .sidebar { width: var(--sidebar-w-collapsed); }
+.sb-collapsed .sidebar .wordmark, .sb-collapsed .sidebar .nav-label, .sb-collapsed .sidebar .nav-section { display: none; }
+.sb-collapsed .sidebar-head { flex-direction: column; justify-content: center; height: auto; padding: var(--space-3) 0 var(--space-2); gap: var(--space-2); }
+.sb-collapsed .sidebar-body, .sb-collapsed .sidebar-foot { padding-left: var(--space-3); padding-right: var(--space-3); }
+.sb-collapsed .nav-item { justify-content: center; padding: 0; }
+.sb-collapsed .sidebar-collapse svg { transform: scaleX(-1); }
+.sb-collapsed .nav-item[data-tip]:hover::after, .sb-collapsed .nav-item[data-tip]:focus-visible::after {
+  content: attr(data-tip); position: fixed; left: calc(var(--sidebar-w-collapsed) + 6px); transform: translateY(0); z-index: 300;
+  padding: 4px 10px; border-radius: var(--radius-sm); background: var(--color-text-primary); color: var(--color-surface);
+  font-size: var(--text-xs); font-weight: 600; white-space: nowrap; pointer-events: none;
+}
+.sb-collapsed .sidebar { overflow: visible; }
+
+.main { flex: 1; min-width: 0; display: flex; flex-direction: column; height: 100%; }
+.topbar { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); height: var(--topbar-h); padding: 0 var(--space-6);
+  border-bottom: 1px solid transparent; transition: border-color var(--dur) var(--ease), background-color var(--dur) var(--ease); }
+.topbar.scrolled { border-bottom-color: var(--color-border); background: var(--color-background); }
+.topbar-left, .topbar-right { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.topbar-right { margin-left: auto; }
+.mobile-only { display: none !important; }
+.content { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scroll-behavior: auto; }
+.content:focus { outline: none; }
+.sidebar-backdrop { display: none; }
+
+/* room picker + status in the top bar */
+.room-pick { position: relative; display: flex; align-items: center; }
+.room-pick .i { position: absolute; left: 10px; width: 16px; height: 16px; color: var(--color-text-secondary); pointer-events: none; }
+.room-pick .select { min-height: 38px; max-width: 220px; padding-left: 32px; font-size: var(--text-sm); font-weight: 600; border-radius: var(--radius-pill); text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+.status-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 var(--space-3); border-radius: var(--radius-pill);
+  font-size: var(--text-xs); font-weight: 600; color: var(--color-text-secondary); background: var(--color-surface); border: 1px solid var(--color-border); white-space: nowrap; }
+.status-chip .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--color-text-muted); flex: none; }
+.status-chip.ok .dot { background: var(--color-success); }
+.status-chip.stale .dot { background: var(--color-warning); }
+
+/* =====================================================================
+   Dialogs (settings + confirm)
+   ===================================================================== */
+dialog.dialog { padding: 0; border: 0; border-radius: var(--radius-xl); background: var(--color-surface); color: var(--color-text-primary); box-shadow: var(--shadow-lg);
+  width: min(620px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); }
+html:has(dialog[open]) .content { overflow: hidden; }
+dialog.dialog[open] { display: flex; flex-direction: column; animation: dialog-in var(--dur) var(--ease); }
+dialog.dialog::backdrop { background: var(--color-backdrop); animation: fade-in var(--dur) var(--ease); }
+@keyframes dialog-in { from { opacity: 0; transform: translateY(8px) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes fade-in { from { opacity: 0; } }
+.dialog-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-4) var(--space-4) var(--space-4) var(--space-6); border-bottom: 1px solid var(--color-border); }
+.dialog-title { font-size: var(--text-xl); font-weight: 700; letter-spacing: -0.01em; }
+.dialog-body { flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-5) var(--space-6) var(--space-6); }
+dialog.confirm { width: min(420px, calc(100vw - 32px)); }
+.confirm-body { padding: var(--space-6); }
+.confirm-title { font-size: var(--text-lg); font-weight: 700; }
+.confirm-text { margin-top: var(--space-2); color: var(--color-text-secondary); font-size: var(--text-base); }
+.confirm-actions { display: flex; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-6); }
+
+.set-group + .set-group { margin-top: var(--space-6); }
+.set-group-title { margin: 0 0 var(--space-2) var(--space-1); font-size: var(--text-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--color-text-muted); }
+.set-group.danger .set-group-title { color: var(--color-error); }
+.set-card { border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); }
+.set-group.danger .set-card { border-color: color-mix(in srgb, var(--color-error) 35%, var(--color-border)); }
+.set-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-3) var(--space-4); padding: var(--space-4); }
+.set-row + .set-row { border-top: 1px solid var(--color-border); }
+.set-row.stack-row { flex-direction: column; align-items: stretch; }
+.set-row.stack-row .set-row-head { flex: none; }
+.set-row-icon { display: grid; place-items: center; width: 36px; height: 36px; flex: none; border-radius: var(--radius-md); background: var(--color-surface-secondary); color: var(--color-text-secondary); }
+.set-row-icon .i { width: 18px; height: 18px; }
+.set-row-head { display: flex; align-items: center; gap: var(--space-3); min-width: 0; flex: 1 1 200px; }
+.set-row-title { font-weight: 600; font-size: var(--text-base); }
+.set-row-desc { font-size: var(--text-sm); color: var(--color-text-secondary); }
+.kv { margin: 0; display: grid; grid-template-columns: 1fr auto; gap: var(--space-2) var(--space-4); font-size: var(--text-sm); }
+.kv dt { color: var(--color-text-secondary); }
+.kv dd { margin: 0; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+.mail-link { display: inline-flex; flex-direction: column; gap: 2px; font-size: var(--text-sm); font-weight: 600; color: var(--color-primary); text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
+
+/* Day / Night and Female / Male: outline icons; the chosen one gently shines */
+.modes { display: flex; gap: var(--space-2); padding: 2px; border-radius: var(--radius-md); background: var(--color-surface-secondary); --glow: #6d97e8; }
+:root[data-theme="night"] .modes { --glow: #c8d8ff; }
+.modes label { position: relative; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.modes input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.modes .mode { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 76px; padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm);
+  color: var(--color-text-secondary); font-size: var(--text-xs); font-weight: 600; transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
+.modes label:hover .mode { color: var(--color-text-primary); }
+.modes svg { width: 26px; height: 26px; overflow: visible; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.modes .rays, .modes .sparks, .modes .hair { transform-box: view-box; transform-origin: center; }
+.modes .sparks { opacity: 0; }
+.modes input:checked + .mode { background: var(--color-surface); color: var(--color-primary); box-shadow: var(--shadow-sm); }
+.modes input:checked + .mode svg { filter: drop-shadow(0 0 2px var(--glow)); }
+.modes input:checked + .mode .rays { animation: sun-burst 0.6s var(--ease); }
+.modes input:checked + .mode .sparks { opacity: 1; }
+.modes input[name="voice"]:checked + .mode .hair { animation: hair-bounce 0.5s var(--ease); }
+.modes input:focus-visible + .mode { outline: 2px solid var(--color-focus); outline-offset: 1px; }
+@keyframes sun-burst { 0% { transform: rotate(-60deg) scale(0.7); opacity: 0; } 100% { transform: none; opacity: 1; } }
+@keyframes hair-bounce { 40% { transform: translateY(-1px) scale(1.05); } }
+
+/* =====================================================================
+   Responsive
+   ===================================================================== */
+@media (max-width: 899px) {
+  .mobile-only { display: inline-flex !important; }
+  .desktop-only { display: none !important; }
+  .sidebar { position: fixed; top: 0; bottom: 0; left: 0; width: min(300px, 86vw) !important; transform: translateX(-105%); box-shadow: var(--shadow-lg); visibility: hidden;
+    transition: transform var(--dur) var(--ease), visibility 0s linear var(--dur); }
+  .sb-collapsed .sidebar .wordmark, .sb-collapsed .sidebar .nav-label, .sb-collapsed .sidebar .nav-section { display: revert; }
+  .sb-collapsed .sidebar .nav-section { display: block; }
+  .sb-collapsed .sidebar-head { flex-direction: row; justify-content: space-between; height: var(--topbar-h); padding: 0 var(--space-3) 0 var(--space-4); }
+  .sb-collapsed .nav-item { justify-content: flex-start; padding: 0 var(--space-3); }
+  .sb-collapsed .nav-item[data-tip]:hover::after, .sb-collapsed .nav-item[data-tip]:focus-visible::after { content: none; }
+  .sidebar-collapse { display: none; }
+  .sidebar-close { display: inline-grid; }
+  body.sidebar-open .sidebar { transform: none; visibility: visible; transition: transform var(--dur) var(--ease); }
+  .sidebar-backdrop { display: block; position: fixed; inset: 0; z-index: 55; background: var(--color-backdrop); opacity: 0; pointer-events: none; transition: opacity var(--dur) var(--ease); }
+  body.sidebar-open .sidebar-backdrop { opacity: 1; pointer-events: auto; }
+  body.sidebar-open { overflow: hidden; }
+  .topbar { padding: 0 var(--space-3); gap: var(--space-2); }
+  .topbar .brand .wordmark { font-size: 0.9375rem; }
+  .room-pick .select { max-width: 220px; }
+  .promises { margin-top: var(--space-10); }
+  .find { padding: 0 var(--space-4); }
+  .find-intro { padding-top: var(--space-10); }
+  .composer-wrap { margin-top: var(--space-6); }
+  .page { padding: var(--space-6) var(--space-4) var(--space-10); }
+  .connect { padding: var(--space-6) var(--space-4); align-items: flex-start; }
+  .card { padding: var(--space-5); }
+  .dialog-head { padding-left: var(--space-5); }
+  .dialog-body { padding: var(--space-4) var(--space-4) var(--space-5); }
+}
+@media (max-width: 640px) {
+  .promises { grid-template-columns: 1fr; gap: var(--space-2); }
+}
+@media (max-width: 520px) {
+  .status-chip { display: none; }
+  .room-pick .i { display: none; }
+  .room-pick .select { padding-left: var(--space-3); max-width: 160px; }
+  .topbar .brand .wordmark { display: none; }
+  .composer { padding-left: var(--space-3); min-height: 56px; }
+  .composer > .i { display: none; }
+  .composer .ask-btn { min-width: 60px; padding: 0 var(--space-3); }
+  .find-intro { padding-top: var(--space-8); }
+  .q { max-width: 88%; }
+  .a { padding: var(--space-4); }
+  .set-row .modes { width: 100%; }
+  .modes label { flex: 1; }
+  .modes .mode { min-width: 0; }
+  dialog.dialog { width: 100vw; max-width: 100vw; height: calc(100dvh - 12px); max-height: calc(100dvh - 12px); margin: auto 0 0; border-radius: var(--radius-xl) var(--radius-xl) 0 0; }
+  dialog.confirm { width: calc(100vw - 32px); margin: auto; border-radius: var(--radius-xl); }
+}
+@media (max-width: 360px) {
+  .room-pick .select { max-width: 120px; }
+  .inline-form { flex-direction: column; }
+}
+/* touch screens: comfortable tap targets (about 44px) */
+@media (pointer: coarse) {
+  .icon-btn { width: 44px; height: 44px; }
+  .btn-sm, button.play, .link-btn, .chip { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+  .spinner { animation: spin 1.4s linear infinite !important; animation-duration: 1.4s !important; animation-iteration-count: infinite !important; }
+}
+.hidden { display: none !important; }
+
+/* =====================================================================
+   Camera page
+   ===================================================================== */
+.page { width: 100%; max-width: 1120px; margin: 0 auto; padding: var(--space-8) var(--space-6) var(--space-12); }
+
+/* shared bits also used on the main page */
+.stack { display: flex; flex-direction: column; gap: var(--space-4); }
+.inline-form { display: flex; gap: var(--space-2); }
+.inline-form .input { flex: 1; min-width: 0; }
+.privacy-note { display: flex; gap: var(--space-2); margin-top: var(--space-5); font-size: var(--text-sm); color: var(--color-text-secondary); }
+.privacy-note .i { width: 18px; height: 18px; margin-top: 1px; color: var(--color-text-muted); }
+.alert:not(:empty) + .card, .alert:not(:empty) { margin-bottom: var(--space-4); }
+
+/* ---------- Set up (first time): one calm column, like adding a device in a smart-home app ---------- */
+.setup { min-height: 100%; display: flex; justify-content: center; align-items: flex-start;
+  padding: clamp(var(--space-6), 6vh, var(--space-16)) var(--space-6) var(--space-12); }
+.setup-wrap { width: 100%; max-width: 460px; }
+.setup-head { margin-bottom: var(--space-6); }
+.setup-icon { display: grid; place-items: center; width: 44px; height: 44px; margin-bottom: var(--space-4); border-radius: var(--radius-md);
+  background: var(--color-primary-soft); color: var(--color-primary); }
+.setup-icon .i { width: 22px; height: 22px; }
+.setup-kicker { font-size: var(--text-xs); font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--color-text-muted); }
+.setup-title { margin-top: var(--space-1); font-size: 1.625rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1.25; }
+.setup-sub { margin-top: var(--space-2); color: var(--color-text-secondary); font-size: var(--text-base); }
+.setup-card { padding: var(--space-6); }
+.setup-fields { display: flex; flex-direction: column; gap: var(--space-5); }
+.setup .input { min-height: 46px; }
+.setup .field-hint { line-height: 1.45; }
+.field-error { margin: 0; font-size: var(--text-sm); font-weight: 500; color: var(--color-error); }
+.field-error:empty { display: none; }
+.setup-divider { height: 1px; margin: var(--space-6) 0; background: var(--color-border); border: 0; }
+.setup .consent { padding: 0; border: 0; background: none; }
+.setup .consent legend { padding: 0; margin-bottom: var(--space-3); }
+.setup .consent-list { margin: 0 0 var(--space-4); padding: var(--space-3) var(--space-4) var(--space-3) var(--space-8);
+  border-radius: var(--radius-md); background: var(--color-surface-secondary); line-height: 1.5; }
+.setup .consent-list li:last-child { margin-bottom: 0; }
+.setup .check { padding: var(--space-1) 0; line-height: 1.5; }
+.setup .check a { color: var(--color-primary); font-weight: 500; text-decoration: underline; text-underline-offset: 2px; }
+.setup .check input:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.setup-actions { margin-top: var(--space-6); display: flex; flex-direction: column; gap: var(--space-3); }
+.setup-actions .alert:not(:empty) { margin-bottom: 0; }
+.setup-actions .btn { min-height: 48px; font-size: var(--text-md); }
+.setup .privacy-note { margin-top: var(--space-4); padding: 0 var(--space-1); }
+.back-find { text-decoration: none; }
+.back-find .i { width: 16px; height: 16px; }
+/* computer / wide screen: a wider page with two columns — the fields on the left, the consent and the Set up button on the right */
+@media (min-width: 1024px) {
+  .setup-wrap { max-width: 960px; }
+  .setup-card { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); column-gap: var(--space-8);
+    grid-template-areas: "fields line consent" "fields line actions"; align-items: start; padding: var(--space-8); }
+  .setup-card .setup-fields { grid-area: fields; }
+  .setup-card .setup-divider { grid-area: line; width: 1px; height: auto; margin: 0; align-self: stretch; }
+  .setup-card .consent { grid-area: consent; min-width: 0; }
+  .setup-card .setup-actions { grid-area: actions; }
+}
+.pin-wrap { position: relative; }
+.pin-wrap .input { padding-right: 48px; }
+.pin-wrap .icon-btn { position: absolute; right: 2px; top: 2px; }
+
+/* ---------- Camera dashboard ---------- */
+.cam-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-6); }
+.cam-title { font-size: 1.75rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; }
+.cam-sub { margin-top: var(--space-1); color: var(--color-text-secondary); }
+.cam-sub b { color: var(--color-text-primary); }
+.cam-head-actions { display: flex; align-items: center; gap: var(--space-2); }
+.cam-grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: var(--space-5); align-items: start; }
+.cam-main, .cam-side { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+.cam-side .card + .card, .cam-main .card + .card { margin-top: 0; }
+.card.tight { padding: var(--space-5); }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-4); }
+.card-head .card-title { font-size: var(--text-md); }
+
+/* the scan screen: always wide (before start: 16:9 on a computer, 4:3 on a phone; 4:3 when upright, or the camera's own wide shape) */
+/* never taller than 52vh: on a wide screen the box gets narrower (and centred) instead of flatter, so it stays 4:3 */
+.viewer { position: relative; width: min(100%, calc(52vh * 4 / 3)); aspect-ratio: 4 / 3; margin: 0 auto; overflow: hidden; background: #0B111C; border-radius: var(--radius-lg); }
+/* computer / wide screen: the empty box is 16:9 like a webcam picture (phones keep 4:3) */
+@media (min-width: 900px) {
+  .viewer { width: min(100%, calc(52vh * 16 / 9)); aspect-ratio: 16 / 9; }
+}
+.viewer video { display: block; width: 100%; height: 100%; object-fit: cover; }   /* always wide: an upright picture shows only its middle band, exactly what the AI gets */
+.viewer-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-2); margin: 0; padding: var(--space-6);
+  color: #AEB9CA; text-align: center; pointer-events: none; font-size: var(--text-base); }
+.viewer-empty .i { width: 40px; height: 40px; color: #6E7C90; stroke-width: 1.5; margin-bottom: var(--space-1); }
+.viewer-empty b { color: #fff; font-weight: 600; font-size: var(--text-md); }
+body.running .viewer-empty { display: none; }
+.viewer-empty .start-on-video { pointer-events: auto; margin-top: var(--space-2); min-width: 180px; }
+.viewer-empty .start-on-video .i { width: 18px; height: 18px; margin: 0; color: inherit; stroke-width: 2; }
+.viewer-bar { position: absolute; left: 0; right: 0; bottom: 0; display: none; align-items: center; justify-content: space-between; gap: var(--space-3);
+  padding: var(--space-3) var(--space-4); background: linear-gradient(transparent, rgba(0, 0, 0, 0.72)); color: #fff; font-size: var(--text-sm); font-weight: 600; }
+body.running .viewer-bar { display: flex; }
+#livestatus { display: inline-flex; align-items: center; gap: var(--space-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#livestatus::before { content: ""; width: 8px; height: 8px; flex: none; border-radius: 50%; background: #39d98a; box-shadow: 0 0 0 3px rgba(57, 217, 138, 0.25); }
+.stop-on-video { flex: none; min-height: 36px; padding: 0 var(--space-4); border-radius: var(--radius-sm); background: #B91C1C; color: #fff; font-weight: 600; font-size: var(--text-sm); }
+.stop-on-video:hover { background: #991B1B; }
+/* once the camera runs, JS sets --ar (video width / height): the box takes exactly that shape, never taller than 70vh */
+.viewer.fit { width: min(100%, calc(70vh * var(--ar))); height: auto; aspect-ratio: var(--ar); max-height: none; margin: 0 auto; }
+/* phone turned sideways: while the camera runs, the scan screen fills the whole screen */
+@media (orientation: landscape) and (max-height: 600px) {
+  body.running { overflow: hidden; }
+  body.running .viewer { position: fixed; inset: 0; z-index: 100; width: 100%; height: 100%; max-height: none; margin: 0; border-radius: 0; }
+}
+
+.controls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); }
+.controls .field { flex: 1 1 170px; }
+.controls .buttons { display: flex; flex-wrap: wrap; gap: var(--space-2); flex: 1 1 100%; }
+.controls .buttons .btn { flex: 1 1 auto; }
+.controls #start { display: none; }   /* the one Start button sits on the preview; this one only keeps the state */
+/* camera off: Start is the main action · camera on: Stop is the easy one to find */
+body.running #start { display: none; }
+body:not(.running) #stop { display: none; }
+#stop { background: var(--color-error); color: #fff; border-color: transparent; }
+:root[data-theme="night"] #stop { color: #1a0b0d; }
+#stop:hover:not(:disabled) { background: color-mix(in srgb, var(--color-error) 85%, #000); }
+
+/* status list: camera (this device) · uploads (server answers) · network (this device) */
+.status-list { margin: 0; display: flex; flex-direction: column; }
+.status-row { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) 0; border-top: 1px solid var(--color-border); }
+.status-row:first-child { border-top: 0; padding-top: 0; }
+.status-row:last-child { padding-bottom: 0; }
+.status-row dt { color: var(--color-text-secondary); font-size: var(--text-sm); flex: none; }
+.status-row dd { margin: 0; text-align: right; min-width: 0; font-size: var(--text-sm); }
+.status-detail { display: block; margin-top: 2px; color: var(--color-text-secondary); font-size: var(--text-xs); overflow-wrap: anywhere; }
+.status-detail:empty { display: none; }
+#status { font-weight: 600; }
+#status.err { color: var(--color-error); }
+
+/* camera ID + PIN */
+.id-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-3) 0; border-top: 1px solid var(--color-border); }
+.id-row:first-of-type { border-top: 0; padding-top: 0; }
+.id-label { font-size: var(--text-sm); color: var(--color-text-secondary); }
+.id-value { display: flex; align-items: center; gap: var(--space-1); }
+.bigid { font-family: var(--font-mono); font-size: var(--text-lg); font-weight: 700; letter-spacing: 0.04em; color: var(--color-text-primary); }
+.bigid.err { color: var(--color-error); font-family: var(--font-sans); font-size: var(--text-sm); letter-spacing: 0; }
+button.eye[hidden], button.eye svg[hidden] { display: none; }
+.connect-help { margin-top: var(--space-4); padding: var(--space-3); border-radius: var(--radius-md); background: var(--color-surface-secondary); font-size: var(--text-sm); color: var(--color-text-secondary); }
+.connect-help b { color: var(--color-text-primary); overflow-wrap: anywhere; }
+.connect-help.warn { display: flex; gap: var(--space-2); background: var(--color-warning-soft); color: var(--color-text-primary); }
+.connect-help.warn .i { width: 18px; height: 18px; flex: none; margin-top: 1px; color: var(--color-warning); }
+.tips { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--space-3); }
+.tips li { display: flex; gap: var(--space-3); font-size: var(--text-sm); color: var(--color-text-secondary); }
+.tips .i { width: 18px; height: 18px; margin-top: 1px; color: var(--color-primary); }
+
+/* next steps after set-up */
+.next-steps { margin-bottom: var(--space-4); padding: var(--space-4) var(--space-5); border-color: color-mix(in srgb, var(--color-primary) 30%, var(--color-border)); background: var(--color-primary-soft); }
+.next-steps .card-head { margin-bottom: var(--space-2); }
+.next-steps ol { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-4); }
+@media (max-width: 1023px) { .next-steps ol { grid-template-columns: 1fr; gap: var(--space-2); } }
+.next-steps li { display: flex; gap: var(--space-3); align-items: flex-start; font-size: var(--text-sm); color: var(--color-text-primary); }
+.next-steps .num { display: grid; place-items: center; width: 22px; height: 22px; flex: none; border-radius: 50%; background: var(--color-surface); border: 1px solid var(--color-border-strong); font-size: var(--text-xs); font-weight: 700; color: var(--color-text-secondary); }
+.next-steps li.done .num { background: var(--color-primary); border-color: var(--color-primary); color: var(--color-on-primary); }
+.next-steps li.done .num::before { content: "✓"; }
+.next-steps li.done .num span { display: none; }
+
+/* consent + permission notices */
+.consent { margin: 0; padding: var(--space-4); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface-secondary); }
+.consent legend { padding: 0 var(--space-1); }
+.consent-list { margin: 0 0 var(--space-3); padding-left: var(--space-5); font-size: var(--text-sm); color: var(--color-text-secondary); }
+.consent-list li { margin-bottom: var(--space-1); }
+.check { display: flex; align-items: flex-start; gap: var(--space-3); font-size: var(--text-sm); color: var(--color-text-primary); cursor: pointer; }
+.check input { flex: none; width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--color-primary); cursor: pointer; }
+.check.invalid { color: var(--color-error); }
+.notice-text p { margin: var(--space-2) 0 0; color: var(--color-text-secondary); font-size: var(--text-base); }
+.notice-text .consent-list { margin-top: var(--space-3); }
+dialog.confirm.wide { width: min(520px, calc(100vw - 32px)); }
+.guide { font-size: var(--text-sm); color: var(--color-text-secondary); }
+.guide > summary { cursor: pointer; font-weight: 600; color: var(--color-primary); }
+.guide ul { margin: var(--space-2) 0 0; padding-left: var(--space-5); }
+.guide li { margin-bottom: var(--space-1); }
+.set-link { display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--text-sm); font-weight: 600; color: var(--color-primary); text-decoration: none; }
+.set-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+/* settings extras */
+.link-box { padding: var(--space-3); border-radius: var(--radius-md); background: var(--color-surface-secondary); font-family: var(--font-mono); font-size: var(--text-xs); word-break: break-all; color: var(--color-text-primary); }
+.row-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+
+@media (max-width: 1023px) {
+  .cam-grid { grid-template-columns: 1fr; }
+}
+@media (min-width: 1024px) {
+  #cam-state { display: none !important; }   /* the Status card sits right beside the preview */
+}
+@media (max-width: 899px) {
+  /* phone: the preview (with its Start button) and the photo settings come first, no scrolling needed */
+  #camera:not(.hidden) { display: flex; flex-direction: column; }
+  #camera .cam-head { order: 0; margin-bottom: var(--space-3); }
+  #camera #cam-banner { order: 1; }
+  #camera .cam-grid { order: 2; gap: var(--space-4); }
+  #camera .next-steps { order: 3; margin: var(--space-4) 0 0; }
+  .cam-sub { font-size: var(--text-sm); }
+  .viewer:not(.fit) { width: min(100%, calc(34vh * 4 / 3)); }   /* at most 34vh tall, still 4:3 */
+  .viewer-empty { padding: var(--space-4); gap: var(--space-1); }
+  .viewer-empty > .i { display: none; }
+  .page { padding: var(--space-5) var(--space-4) var(--space-10); }
+  .setup { padding: var(--space-5) var(--space-4) var(--space-10); }
+  .cam-title { font-size: 1.5rem; }
+}
+@media (max-width: 520px) {
+  .topbar .brand .wordmark { display: inline; }
+  .hide-sm { display: none; }
+  #menu-btn2 { width: 40px; padding: 0; }
+  .setup-card { padding: var(--space-5) var(--space-4); }
+  .setup-title { font-size: 1.5rem; }
+  .controls .field { flex-basis: 100%; }
+}
 </style>
 </head>
 <body>
-<main>
-  <a class="brand" href="./">
-    <svg viewBox="0 0 32 32" aria-hidden="true">
-      <path d="M3.5 10.5V8A4.5 4.5 0 0 1 8 3.5h2.5M21.5 3.5H24A4.5 4.5 0 0 1 28.5 8v2.5M28.5 21.5V24a4.5 4.5 0 0 1-4.5 4.5h-2.5M10.5 28.5H8A4.5 4.5 0 0 1 3.5 24v-2.5" fill="none" stroke="#13213d" stroke-width="3" stroke-linecap="round"/>
-      <path d="M16 23c-3-3.4-4.6-6-4.6-8.7a4.6 4.6 0 0 1 9.2 0c0 2.7-1.6 5.3-4.6 8.7ZM16 12.6a1.7 1.7 0 1 0 0 3.4a1.7 1.7 0 1 0 0-3.4Z" fill="#f2a33a" fill-rule="evenodd"/>
-    </svg>
-    <span class="wordmark" aria-label="where-is-it AI">where<span class="dash">-</span>is<span class="dash">-</span>it <span class="ai">AI</span></span>
-  </a>
-  <h1>Camera</h1>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="logo" viewBox="0 0 32 32"><path fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" d="M3.5 10.5V8A4.5 4.5 0 0 1 8 3.5h2.5M21.5 3.5H24A4.5 4.5 0 0 1 28.5 8v2.5M28.5 21.5V24a4.5 4.5 0 0 1-4.5 4.5h-2.5M10.5 28.5H8A4.5 4.5 0 0 1 3.5 24v-2.5"/><path fill="#F2A33A" fill-rule="evenodd" d="M16 23c-3-3.4-4.6-6-4.6-8.7a4.6 4.6 0 0 1 9.2 0c0 2.7-1.6 5.3-4.6 8.7ZM16 12.6a1.7 1.7 0 1 0 0 3.4a1.7 1.7 0 1 0 0-3.4Z"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="M3.5 10.5 12 3.5l8.5 7"/><path d="M5.5 9v11h13V9"/><path d="M10 20v-5.5h4V20"/></symbol>
+    <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 7.5h3l1.8-2.5h6.4L17 7.5h3a1 1 0 0 1 1 1V19a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8.5a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13.5" r="3.5"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></symbol>
+    <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9.5 4.5v15M15.5 10l-2 2 2 2"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+    <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></symbol>
+    <symbol id="i-speaker" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"/><path d="M15.5 9.5a3.5 3.5 0 0 1 0 5M18 7a7 7 0 0 1 0 10"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4.5V9h-4.5"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3.5 5 6.2v5.1c0 4.3 2.9 7.9 7 9.2 4.1-1.3 7-4.9 7-9.2V6.2z"/><path d="m9.2 12 2 2 3.8-4"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13"/></symbol>
+    <symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></symbol>
+    <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3.5a8.5 8.5 0 0 0 0 17c1.2 0 1.8-.8 1.8-1.7 0-1.3-1-1.5-1-2.6 0-1 .8-1.7 1.8-1.7h2.1a3.8 3.8 0 0 0 3.8-3.8c0-4-3.8-7.2-8.5-7.2Z"/><circle cx="7.8" cy="11" r="1"/><circle cx="10.5" cy="7.5" r="1"/><circle cx="15" cy="7.8" r="1"/></symbol>
+    <symbol id="i-wave" viewBox="0 0 24 24"><path d="M4 10v4M8 6v12M12 9v6M16 4v16M20 10v4"/></symbol>
+    <symbol id="i-db" viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="7.5" ry="2.8"/><path d="M4.5 6v12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8V6M4.5 12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.01"/></symbol>
+  </defs>
+</svg>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 0 1 1-1h10"/></symbol>
+    <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5c2 0 3.7.7 5.2 1.7M21.5 12S18 18.5 12 18.5c-2 0-3.7-.7-5.2-1.7"/><path d="M9.9 14.1a3 3 0 0 0 4.2-4.2M3 3l18 18"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 5.5v13l11-6.5z"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="m20.5 16-5-5-8.5 8.5"/></symbol>
+    <symbol id="i-plug" viewBox="0 0 24 24"><path d="M9 3v5M15 3v5M6.5 8h11v3a5.5 5.5 0 0 1-11 0zM12 16.5V21"/></symbol>
+    <symbol id="i-phone" viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></symbol>
+    <symbol id="i-move" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3l-2.5 2.5M12 3l2.5 2.5M12 21l-2.5-2.5M12 21l2.5-2.5M3 12l2.5-2.5M3 12l2.5 2.5M21 12l-2.5-2.5M21 12l-2.5 2.5"/></symbol>
+    <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="m11 12 8.5-8.5M16 7l2.5 2.5M14 9l2 2"/></symbol>
+    <symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol>
+    <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 3.5v12M7.5 8 12 3.5 16.5 8"/><path d="M5 13v6a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 19v-6"/></symbol>
+  </defs>
+</svg>
+<a class="skip-link" href="#main">Skip to content</a>
 
-  <!-- 1. First time on this phone: set it up as a camera -->
-  <section id="setup" class="hidden">
-    <p class="sub">Set up this phone as the camera for <b>your</b> room. Its records are kept separate from every other camera.</p>
-    <div class="card">
-      <h2>Set up this camera</h2>
-      <div class="row"><input id="name" maxlength="40" placeholder="Room name, e.g. Lae's room" aria-label="Room name"></div>
-      <div class="row" style="margin-top:8px"><input id="invite" placeholder="Invite code (from the person who runs the server)" aria-label="Invite code"></div>
-      <div class="row" style="margin-top:8px"><input id="pin" inputmode="numeric" maxlength="6" placeholder="Choose a PIN (4–6 digits)" aria-label="PIN"></div>
-      <p class="muted" style="margin:6px 0 0">You’ll connect your own phone with this camera’s ID and this PIN.</p>
-      <div class="row" style="margin-top:8px"><button id="register">Set up</button></div>
-      <div id="setupmsg" class="muted" style="margin-top:6px"></div>
-    </div>
-  </section>
+<div class="shell">
 
-  <!-- 2. Set up: the camera itself -->
-  <section id="camera" class="hidden">
-    <p class="sub">Camera for <span class="who" id="who"></span>. seperate room, seperate records.</p>
-    <div class="idbar">
-      <div><span class="label">Camera ID</span><span class="bigid" id="camid"></span></div>
-      <div><span class="label">PIN</span><span class="bigid" id="pinstate"></span>
-      <button type="button" class="ghost eye" id="pineye" aria-label="Show PIN" aria-pressed="false" hidden>
-        <svg id="eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
-        <svg id="eye-shut" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><path d="M2 12s3.6-7 10-7c2 0 3.8.7 5.2 1.7M22 12s-3.6 7-10 7c-2 0-3.8-.7-5.2-1.7"/><path d="M9.9 14.1a3 3 0 0 0 4.2-4.2"/><path d="M3 3l18 18"/></svg>
-      </button>
+  <div class="main">
+    <header class="topbar" id="topbar">
+      <div class="topbar-left">
+        <span class="brand" role="img" aria-label="where-is-it AI">
+          <svg class="logo" aria-hidden="true"><use href="#logo"/></svg>
+          <span class="wordmark" aria-hidden="true">where<span class="dash">-</span>is<span class="dash">-</span>it <span class="ai">AI</span></span>
+        </span>
       </div>
-    </div>
-    <div class="viewer" id="viewer">
-      <video id="video" autoplay playsinline muted></video>
-      <p class="viewer-empty"><span>Press <b>Start camera</b> below. You can hold the phone upright or sideways.</span></p>
-      <div class="viewer-bar">
-        <span id="livestatus">Camera on</span>
-        <button type="button" class="stop-on-video" id="stop2">Stop</button>
+      <div class="topbar-right">
+        <a class="btn btn-ghost btn-sm back-find" id="back-find" href="./" hidden><svg class="i" aria-hidden="true"><use href="#i-arrow-left"/></svg>Back to Find</a>
+        <span class="badge neutral" id="cam-state" role="status" hidden>Not started</span>
       </div>
-    </div>
-    <div class="card">
-      <div class="row">
-        <select id="interval" aria-label="Interval">
-          <option value="10">every 10 s (live demo)</option>
-          <option value="20">every 20 s</option>
-          <option value="60">every 1 min</option>
-          <option value="300">every 5 min</option>
-          <option value="600">every 10 min</option>
-          <option value="900" selected>every 15 min (lowest cost)</option>
-        </select>
-        <button id="start">Start camera</button>
-        <button id="stop" class="ghost" disabled>Stop</button>
-        <button id="snap" class="ghost" disabled>Save test photo</button>
-      </div>
-    </div>
+    </header>
 
-    <div class="card">
-      <div id="status">Not started</div>
-      <div id="last"></div>
-      <ul>
-        <li>Keep the phone plugged in and this page open in front. The screen stays on while sending.</li>
-        <li>Keep the phone in one position.</li>
-      </ul>
-    </div>
-
-    <div class="card">
-      <h2>PIN and room link</h2>
-      <div class="row">
-        <input id="newpin" inputmode="numeric" maxlength="6" placeholder="New PIN (4–6 digits)" aria-label="New PIN">
-        <button id="setpin" class="ghost">Set PIN</button>
-      </div>
-      <p class="muted" style="margin:6px 0 0">Changing the PIN disconnects phones that used the old one.</p>
-      <div id="pinmsg" class="muted" style="margin-top:6px"></div>
-
-      <details style="margin-top:12px">
-        <summary class="muted">Or use the room link instead</summary>
-        <div class="link" id="roomlink"></div>
-        <div class="row">
-          <button id="copy" class="ghost">Copy</button>
-          <button id="share" class="ghost">Share…</button>
-          <button id="open" class="ghost">Open here</button>
-          <button id="reset" class="danger">New link (old one stops working)</button>
+    <main class="content" id="main" tabindex="-1">
+      <!-- ============ 1. First time on this device: set it up as a camera ============ -->
+      <section id="setup" class="setup hidden" aria-labelledby="setup-title">
+        <div class="setup-wrap">
+          <header class="setup-head">
+            <span class="setup-icon" aria-hidden="true"><svg class="i"><use href="#i-camera"/></svg></span>
+            <p class="setup-kicker">Step 1 of 3 · Register this device</p>
+            <h1 class="setup-title" id="setup-title">Set up this camera</h1>
+            <p class="setup-sub">Connect this device to your room so where-is-it AI can record where your items are.</p>
+          </header>
+          <form class="card setup-card" id="setup-form" novalidate>
+            <div class="setup-fields">
+              <div class="field">
+                <label class="field-label" for="name">Room name</label>
+                <input class="input" id="name" maxlength="40" placeholder="e.g. Lae's room" autocomplete="off" enterkeyhint="next" aria-describedby="name-hint name-err">
+                <span class="field-hint" id="name-hint">Shown on your phone when you connect.</span>
+                <p class="field-error" id="name-err"></p>
+              </div>
+              <div class="field">
+                <label class="field-label" for="invite">Invite code</label>
+                <input class="input" id="invite" placeholder="Invite code" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="next" aria-describedby="invite-hint invite-err">
+                <span class="field-hint" id="invite-hint">Ask the person who runs the server for it.</span>
+                <p class="field-error" id="invite-err"></p>
+              </div>
+              <div class="field">
+                <label class="field-label" for="pin">Choose a PIN</label>
+                <div class="pin-wrap">
+                  <input class="input" id="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="4–6 digits" autocomplete="new-password" enterkeyhint="done" aria-describedby="pin-hint pin-err">
+                  <button type="button" class="icon-btn" id="pin-toggle" aria-label="Show PIN" aria-pressed="false" aria-controls="pin"><svg class="i" aria-hidden="true"><use href="#i-eye"/></svg></button>
+                </div>
+                <span class="field-hint" id="pin-hint">You'll connect your own phone with this camera's ID and this PIN.</span>
+                <p class="field-error" id="pin-err"></p>
+              </div>
+            </div>
+            <hr class="setup-divider">
+            <fieldset class="consent">
+              <legend class="field-label">Before you set up</legend>
+              <ul class="consent-list">
+                <li>While it's on, this device takes a photo at the interval you choose to recognise your belongings.</li>
+                <li>Photos are sent to this app's server and analysed by Google Gemini (servers may be outside Korea). Regular photos aren't kept; item records are kept for 30 days.</li>
+                <li>Only monitor a space you're allowed to. Tell people who may appear on camera and get their consent where required. Your consent doesn't count as theirs.</li>
+                <li>You can stop the camera at any time, delete the room's history, or remove the camera to delete everything.</li>
+              </ul>
+              <label class="check" id="consent-label">
+                <input type="checkbox" id="consent" aria-describedby="consent-links consent-err">
+                <span>I agree to camera monitoring as described above, and to the <a href="./#privacy" target="_blank" rel="noopener">Privacy Policy</a> and <a href="./#terms" target="_blank" rel="noopener">Terms of Use</a>.</span>
+              </label>
+              <p class="field-error" id="consent-err" role="alert"></p>
+              <span class="visually-hidden" id="consent-links">The Privacy Policy and Terms of Use open in a new tab.</span>
+            </fieldset>
+            <div class="setup-actions">
+              <p class="alert" id="setupmsg" role="alert"></p>
+              <button class="btn btn-primary btn-block" id="register" type="submit"><span class="btn-label">Set up camera</span></button>
+            </div>
+          </form>
+          <p class="privacy-note"><svg class="i" aria-hidden="true"><use href="#i-shield"/></svg><span>Each camera is its own private room. Its records are kept separate from every other camera.</span></p>
         </div>
-        <div id="linkmsg" class="muted" style="margin-top:6px"></div>
-      </details>
-    </div>
+      </section>
 
-    <div class="card">
-      <h2>This camera</h2>
-      <p class="muted" style="margin:0" id="devinfo"></p>
-      <div class="row" style="margin-top:8px"><button id="remove" class="danger">Remove this camera and all its records</button></div>
+      <!-- ============ 2. Set up: the camera itself ============ -->
+      <section id="camera" class="page hidden" aria-labelledby="cam-title">
+        <div class="cam-head">
+          <div>
+            <h1 class="cam-title" id="cam-title">Camera</h1>
+            <p class="cam-sub">Room: <b class="who" id="who"></b> · separate room, separate records</p>
+          </div>
+          <div class="cam-head-actions">
+            <button type="button" class="btn btn-ghost btn-sm" id="guide-btn" hidden>Setup guide</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="menu-btn2" aria-label="Camera settings"><svg class="i" aria-hidden="true"><use href="#i-gear"/></svg><span class="hide-sm">Settings</span></button>
+          </div>
+        </div>
+
+        <p class="alert success" id="cam-banner" role="status"></p>
+
+        <div class="card tight next-steps" id="next-steps" hidden>
+          <div class="card-head">
+            <h2 class="card-title">Next steps</h2>
+            <button type="button" class="link-btn" id="next-dismiss">Hide</button>
+          </div>
+          <ol>
+            <li class="done" id="ns-1"><span class="num"><span>1</span></span><span>Camera registered.</span></li>
+            <li id="ns-2"><span class="num"><span>2</span></span><span>Place this device where it can see your things, plug it in, then press <b>Start camera</b>.</span></li>
+            <li id="ns-3"><span class="num"><span>3</span></span><span id="ns-3-ok">On your own phone, open <b class="siteaddr"></b> and enter the camera ID and PIN.</span><span id="ns-3-local" hidden>On your own phone, open this server's network address (not <b class="siteaddr"></b>) and enter the camera ID and PIN.</span></li>
+          </ol>
+        </div>
+
+        <div class="cam-grid">
+          <div class="cam-main">
+            <div class="viewer" id="viewer">
+              <video id="video" autoplay playsinline muted></video>
+              <div class="viewer-empty">
+                <svg class="i" aria-hidden="true"><use href="#i-camera"/></svg>
+                <b>Camera is off</b>
+                <span>Hold the device sideways for the best photos.</span>
+                <button type="button" class="btn btn-primary start-on-video" id="start2"><svg class="i" aria-hidden="true"><use href="#i-play"/></svg>Start camera</button>
+              </div>
+              <div class="viewer-bar">
+                <span id="livestatus">Camera on</span>
+                <button type="button" class="stop-on-video" id="stop2">Stop</button>
+              </div>
+            </div>
+
+            <div class="card tight">
+              <div class="controls">
+                <div class="field">
+                  <label class="field-label" for="interval">How often to take a photo</label>
+                  <select class="select" id="interval">
+                    <option value="10">Every 10 seconds — Live demo</option>
+                    <option value="20">Every 20 seconds — Frequent</option>
+                    <option value="60">Every minute</option>
+                    <option value="300">Every 5 minutes — Balanced</option>
+                    <option value="600">Every 10 minutes</option>
+                    <option value="900" selected>Every 15 minutes — Economy (fewest photos)</option>
+                  </select>
+                </div>
+                <div class="field" id="source-field">
+                  <label class="field-label" for="source">Camera</label>
+                  <select class="select" id="source" title="Phone camera, laptop webcam, USB camera or HDMI capture card">
+                    <option value="">Back camera</option>
+                  </select>
+                </div>
+                <div class="buttons">
+                  <button class="btn btn-primary" id="start"><svg class="i" aria-hidden="true"><use href="#i-play"/></svg>Start camera</button>
+                  <button class="btn" id="stop" disabled>Stop camera</button>
+                  <button class="btn btn-secondary" id="snap" disabled><svg class="i" aria-hidden="true"><use href="#i-image"/></svg>Save test photo</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="cam-side">
+            <section class="card tight" aria-labelledby="status-title">
+              <div class="card-head"><h2 class="card-title" id="status-title">Status</h2></div>
+              <dl class="status-list">
+                <div class="status-row"><dt>Camera</dt><dd><span class="badge neutral" id="st-camera">Not started</span><span class="status-detail" id="st-camera-detail"></span></dd></div>
+                <div class="status-row"><dt>Photos to server</dt><dd><span id="status" aria-live="polite">Not started</span><span class="status-detail" id="last"></span></dd></div>
+                <div class="status-row"><dt>This device's network</dt><dd><span class="badge neutral" id="st-net">Unknown</span></dd></div>
+              </dl>
+            </section>
+
+            <section class="card tight" aria-labelledby="ids-title">
+              <div class="card-head"><h2 class="card-title" id="ids-title">Connect your phone</h2></div>
+              <div class="id-row">
+                <span class="id-label">Camera ID</span>
+                <span class="id-value"><span class="bigid" id="camid"></span>
+                  <button type="button" class="icon-btn" id="copy-id" aria-label="Copy camera ID" title="Copy camera ID"><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg></button></span>
+              </div>
+              <div class="id-row">
+                <span class="id-label">PIN</span>
+                <span class="id-value"><span class="bigid" id="pinstate"></span>
+                  <button type="button" class="icon-btn eye" id="pineye" aria-label="Show PIN" aria-pressed="false" hidden>
+                    <svg id="eye-open" class="i" aria-hidden="true"><use href="#i-eye"/></svg>
+                    <svg id="eye-shut" class="i" aria-hidden="true" hidden><use href="#i-eye-off"/></svg>
+                  </button></span>
+              </div>
+              <p class="msg" id="idmsg" role="status"></p>
+              <p class="connect-help" id="addr-ok">On your own phone, open <b class="siteaddr" id="siteaddr"></b> and enter this camera ID and PIN. Or use the room link in <b>Settings</b>.</p>
+              <p class="connect-help warn" id="addr-local" hidden role="note"><svg class="i" aria-hidden="true"><use href="#i-alert"/></svg><span>This page was opened as <b class="siteaddr"></b>, which only works on this device. On your phone, open this server's network or internet address (the one you'd type on another device), then enter this camera ID and PIN.</span></p>
+            </section>
+
+            <section class="card tight" aria-labelledby="tips-title">
+              <div class="card-head"><h2 class="card-title" id="tips-title">Keep it running</h2></div>
+              <ul class="tips">
+                <li><svg class="i" aria-hidden="true"><use href="#i-plug"/></svg><span>Keep the device plugged in and this page open in front. The screen stays on while sending.</span></li>
+                <li><svg class="i" aria-hidden="true"><use href="#i-move"/></svg><span>Keep the device in one position.</span></li>
+              </ul>
+            </section>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<!-- ============ Camera settings ============ -->
+<dialog class="dialog settings" id="drawer" aria-labelledby="settings-title">
+  <div class="dialog-head">
+    <h2 class="dialog-title" id="settings-title">Camera settings</h2>
+    <button type="button" class="icon-btn" id="menu-close" aria-label="Close settings"><svg class="i" aria-hidden="true"><use href="#i-close"/></svg></button>
+  </div>
+  <div class="dialog-body">
+    <section class="set-group" aria-labelledby="sg-device">
+      <h3 class="set-group-title" id="sg-device">Device</h3>
+      <div class="set-card">
+        <div class="set-row stack-row">
+          <div class="set-row-head">
+            <span class="set-row-icon"><svg class="i" aria-hidden="true"><use href="#i-camera"/></svg></span>
+            <div><div class="set-row-title">This camera</div></div>
+          </div>
+          <dl class="kv">
+            <dt>Room name</dt><dd id="devname"></dd>
+            <dt>Camera ID</dt><dd id="devid" style="font-family: var(--font-mono)"></dd>
+          </dl>
+        </div>
+      </div>
+    </section>
+
+    <section class="set-group" aria-labelledby="sg-conn">
+      <h3 class="set-group-title" id="sg-conn">Connection and security</h3>
+      <div class="set-card">
+        <div class="set-row stack-row" id="menu-pin">
+          <div class="set-row-head">
+            <span class="set-row-icon"><svg class="i" aria-hidden="true"><use href="#i-key"/></svg></span>
+            <div><div class="set-row-title">PIN</div><div class="set-row-desc">Used with the camera ID to connect your phone. Changing it disconnects phones that used the old one.</div></div>
+          </div>
+          <div class="inline-form">
+            <label class="visually-hidden" for="newpin">New PIN</label>
+            <input class="input" id="newpin" type="password" inputmode="numeric" maxlength="6" placeholder="New PIN (4–6 digits)" autocomplete="new-password">
+            <button class="btn btn-primary" id="setpin">Set PIN</button>
+          </div>
+          <p class="msg" id="pinmsg" role="status"></p>
+        </div>
+        <div class="set-row stack-row">
+          <div class="set-row-head">
+            <span class="set-row-icon"><svg class="i" aria-hidden="true"><use href="#i-link"/></svg></span>
+            <div><div class="set-row-title">Room link</div><div class="set-row-desc">Another way to connect, without a PIN. Anyone who has this link can see this room, so share it carefully.</div></div>
+          </div>
+          <div class="link-box" id="roomlink"></div>
+          <p class="set-row-desc" id="link-local" hidden>This link starts with <b class="siteaddr"></b>, so it only opens on this device. On another device, use the server's network address with the same <code>#room=…</code> ending.</p>
+          <div class="row-actions">
+            <button class="btn btn-secondary btn-sm" id="copy"><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg>Copy</button>
+            <button class="btn btn-secondary btn-sm" id="share"><svg class="i" aria-hidden="true"><use href="#i-share"/></svg>Share</button>
+            <button class="btn btn-danger btn-sm" id="reset"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg>Make a new link</button>
+          </div>
+          <p class="msg" id="linkmsg" role="status"></p>
+        </div>
+      </div>
+    </section>
+
+    <section class="set-group" aria-labelledby="sg-pref">
+      <h3 class="set-group-title" id="sg-pref">Preferences</h3>
+      <div class="set-card">
+        <div class="set-row">
+          <div class="set-row-head">
+            <span class="set-row-icon"><svg class="i" aria-hidden="true"><use href="#i-palette"/></svg></span>
+            <div><div class="set-row-title" id="appearance-title">Appearance</div><div class="set-row-desc">Light or dark colours on this device.</div></div>
+          </div>
+          <div class="modes" role="radiogroup" aria-labelledby="appearance-title">
+            <label title="Light mode">
+              <input type="radio" name="theme" value="day">
+              <span class="mode"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path class="rays" d="M12 1.5V4M12 20v2.5M1.5 12H4M20 12h2.5M4.6 4.6l1.7 1.7M17.7 17.7l1.7 1.7M4.6 19.4l1.7-1.7M17.7 6.3l1.7-1.7"/></svg>Light</span>
+            </label>
+            <label title="Dark mode">
+              <input type="radio" name="theme" value="night">
+              <span class="mode"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.6A8.6 8.6 0 1 1 9.4 4a6.9 6.9 0 0 0 10.6 10.6Z"/><path class="sparks" d="M17 2.5v4M15 4.5h4M21.5 8.5v2.4M20.3 9.7h2.4"/></svg>Dark</span>
+            </label>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="set-group" aria-labelledby="sg-legal">
+      <h3 class="set-group-title" id="sg-legal">Legal and privacy</h3>
+      <div class="set-card">
+        <div class="set-row stack-row">
+          <div class="set-row-head">
+            <span class="set-row-icon"><svg class="i" aria-hidden="true"><use href="#i-shield"/></svg></span>
+            <div><div class="set-row-title">Monitoring consent</div><div class="set-row-desc" id="consent-state">Not recorded on this device yet.</div></div>
+          </div>
+          <div style="display:flex; gap: var(--space-4); flex-wrap: wrap"><a class="set-link" href="./#privacy" target="_blank" rel="noopener">Privacy Policy</a><a class="set-link" href="./#terms" target="_blank" rel="noopener">Terms of Use</a></div>
+          <div><button type="button" class="btn btn-secondary btn-sm" id="withdraw" hidden>Withdraw consent</button></div>
+          <p class="set-row-desc">Withdrawing stops the camera on this device; it won't start again until you agree again. Saved records stay until you delete the room's history or use <b>Remove camera</b> below.</p>
+        </div>
+        <div class="set-row stack-row">
+          <details class="guide">
+            <summary>Camera permission</summary>
+            <p style="margin-top: var(--space-2)">Your browser controls camera access, not this app. To allow or block it:</p>
+            <ul>
+              <li><b>Chrome / Edge</b>: select the icon left of the address → Site settings (or Permissions) → Camera.</li>
+              <li><b>Safari on Mac</b>: Safari menu → Settings for This Website.</li>
+              <li><b>iPhone / iPad</b>: the aA button in the address bar → Website Settings, or the Settings app → Safari.</li>
+              <li><b>Android Chrome</b>: ⋮ → Settings → Site settings.</li>
+            </ul>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <section class="set-group" aria-labelledby="sg-support">
+      <h3 class="set-group-title" id="sg-support">Support</h3>
+      <div class="set-card">
+        <div class="set-row stack-row">
+          <div class="set-row-head">
+            <span class="set-row-icon"><svg class="i" aria-hidden="true"><use href="#i-mail"/></svg></span>
+            <div><div class="set-row-title">Contact us</div><div class="set-row-desc">Questions or feedback? Tap below to write to our team.</div></div>
+          </div>
+          <a class="mail-link" href="mailto:duhocducviet123@ajou.ac.kr,sywlae01@ajou.ac.kr,suwai181105@ajou.ac.kr"><span>duhocducviet123@ajou.ac.kr</span><span>sywlae01@ajou.ac.kr</span><span>suwai181105@ajou.ac.kr</span></a>
+        </div>
+      </div>
+    </section>
+
+    <section class="set-group danger" aria-labelledby="sg-danger">
+      <h3 class="set-group-title" id="sg-danger">Danger zone</h3>
+      <div class="set-card">
+        <div class="set-row">
+          <div class="set-row-head">
+            <span class="set-row-icon"><svg class="i" aria-hidden="true"><use href="#i-trash"/></svg></span>
+            <div><div class="set-row-title">Remove camera</div><div class="set-row-desc">Deletes this camera and all its records. This cannot be undone.</div></div>
+          </div>
+          <button class="btn btn-danger btn-sm" id="remove">Remove camera</button>
+        </div>
+      </div>
+    </section>
+  </div>
+</dialog>
+
+<!-- ============ Monitoring consent (asked before the first start if it isn't recorded on this device) ============ -->
+<dialog class="dialog confirm wide" id="consent-dialog" aria-labelledby="cd-title">
+  <form method="dialog" class="confirm-body">
+    <h2 class="confirm-title" id="cd-title">Before the camera starts</h2>
+    <div class="notice-text">
+      <ul class="consent-list">
+                <li>While it's on, this device takes a photo at the interval you choose to recognise your belongings.</li>
+                <li>Photos are sent to this app's server and analysed by Google Gemini (servers may be outside Korea). Regular photos aren't kept; item records are kept for 30 days.</li>
+                <li>Only monitor a space you're allowed to. Tell people who may appear on camera and get their consent where required. Your consent doesn't count as theirs.</li>
+                <li>You can stop the camera at any time, delete the room's history, or remove the camera to delete everything.</li>
+              </ul>
     </div>
-  </section>
-</main>
+    <label class="check">
+      <input type="checkbox" id="cd-check">
+      <span>I agree to camera monitoring as described above, and to the <a href="./#privacy" target="_blank" rel="noopener">Privacy Policy</a> and <a href="./#terms" target="_blank" rel="noopener">Terms of Use</a>.</span>
+    </label>
+    <div class="confirm-actions">
+      <button class="btn btn-secondary" value="cancel">Cancel</button>
+      <button class="btn btn-primary" value="ok" id="cd-ok" disabled>Agree and continue</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- ============ Notice (camera access: explained once, before the browser asks) ============ -->
+<dialog class="dialog confirm" id="notice" aria-labelledby="notice-title">
+  <form method="dialog" class="confirm-body">
+    <h2 class="confirm-title" id="notice-title">Allow camera access</h2>
+    <div class="notice-text">
+      <p>Next, your browser asks to use the camera. It's needed to photograph the space you chose, so where-is-it AI can recognise your belongings and tell you where they were last seen.</p>
+      <p>The live preview stays on this device. Only the still photos taken at your interval are sent for analysis.</p>
+    </div>
+    <div class="confirm-actions">
+      <button class="btn btn-secondary" value="cancel">Not now</button>
+      <button class="btn btn-primary" value="ok" id="notice-ok">Continue</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- ============ Confirm (destructive actions) ============ -->
+<dialog class="dialog confirm" id="confirm" aria-labelledby="confirm-title" aria-describedby="confirm-text">
+  <form method="dialog" class="confirm-body">
+    <h2 class="confirm-title" id="confirm-title"></h2>
+    <p class="confirm-text" id="confirm-text"></p>
+    <div class="confirm-actions">
+      <button class="btn btn-secondary" value="cancel" id="confirm-cancel">Cancel</button>
+      <button class="btn btn-danger-solid" value="ok" id="confirm-ok">Delete</button>
+    </div>
+  </form>
+</dialog>
 
 <script>
 const $ = (id) => document.getElementById(id);
@@ -217,77 +989,229 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, v); } catch {} },
   del(k) { try { localStorage.removeItem(k); } catch {} },
 };
+
+
+// ---------- dialogs ----------
+function openDialog(d) { if (!d.open) d.showModal(); }
+document.querySelectorAll("dialog.dialog").forEach((d) => d.addEventListener("click", (e) => { if (e.target === d) d.close("cancel"); }));
+function confirmAction({ title, text, ok = "Delete" }) {
+  const d = $("confirm");
+  $("confirm-title").textContent = title; $("confirm-text").textContent = text; $("confirm-ok").textContent = ok;
+  openDialog(d);
+  $("confirm-cancel").focus();
+  return new Promise((resolve) => d.addEventListener("close", () => resolve(d.returnValue === "ok"), { once: true }));
+}
+
+// ---------- settings ----------
+$("main").addEventListener("scroll", () => $("topbar").classList.toggle("scrolled", $("main").scrollTop > 4), { passive: true });
+function openMenu(focusId) {
+  openDialog($("drawer"));
+  if (focusId) setTimeout(() => { $(focusId).scrollIntoView({ block: "center" }); $(focusId).focus(); }, 60);
+}
+function closeMenu() { if ($("drawer").open) $("drawer").close(); }
+$("menu-btn2").addEventListener("click", () => openMenu());
+$("menu-close").addEventListener("click", closeMenu);
+// the settings belong to this camera: once it is gone (removed), close them
+const syncMenuBtn = () => { if ($("camera").classList.contains("hidden")) closeMenu(); };
+new MutationObserver(syncMenuBtn).observe($("camera"), { attributes: true, attributeFilter: ["class"] });
+
+// ---------- day / night mode (remembered on this device) ----------
+document.querySelectorAll('input[name="theme"]').forEach((r) => {
+  r.checked = r.value === (document.documentElement.dataset.theme || "day");
+  r.addEventListener("change", () => {
+    document.documentElement.dataset.theme = r.value;
+    store.set("wiia_theme", r.value);
+  });
+});
+
+// ---------- monitoring consent (kept on this camera device with the policy version) ----------
+const POLICY_VERSION = "1.1";   // must match the version shown in the Privacy Policy (index.html)
+function consentRecord() { try { return JSON.parse(store.get("wiia_consent") || "null"); } catch { return null; } }
+function hasConsent() { const c = consentRecord(); return !!(c && c.version === POLICY_VERSION && c.camera === cam.id); }
+function recordConsent() {
+  store.set("wiia_consent", JSON.stringify({ version: POLICY_VERSION, at: new Date().toISOString(), camera: cam.id }));
+  renderConsent();
+}
+function renderConsent() {
+  const c = consentRecord();
+  $("consent-state").textContent = hasConsent()
+    ? `Given on ${new Date(c.at).toLocaleDateString()} for Privacy Policy version ${c.version}.`
+    : "Not recorded on this device yet. You'll be asked before the camera starts.";
+  $("withdraw").hidden = !hasConsent();
+}
+$("withdraw").addEventListener("click", async () => {
+  const ok = await confirmAction({ title: "Withdraw monitoring consent?",
+    text: "The camera stops now and won't start again on this device until you agree again. Records already saved are not deleted.", ok: "Withdraw" });
+  if (!ok) return;
+  stop();
+  store.del("wiia_consent");
+  renderConsent();
+  flash($("cam-banner"), "Consent withdrawn. The camera is stopped.", "success");
+});
+$("cd-check").addEventListener("change", () => { $("cd-ok").disabled = !$("cd-check").checked; });
+function askDialog(id) {
+  const d = $(id);
+  d.showModal();
+  return new Promise((resolve) => d.addEventListener("close", () => resolve(d.returnValue === "ok"), { once: true }));
+}
+// Ask the browser (without prompting) whether the camera is blocked for this site.
+async function cameraBlocked() {
+  try { return (await navigator.permissions.query({ name: "camera" })).state === "denied"; } catch { return false; }
+}
+
+// ---------- small helpers ----------
+const hide = (el, on) => el.classList.toggle("hidden", on);
+function busy(btn, on, label) {
+  btn.disabled = on;
+  if (on) { btn.dataset.label = btn.innerHTML; btn.innerHTML = `<span class="spinner" aria-hidden="true"></span><span class="btn-label">${label}</span>`; }
+  else if (btn.dataset.label) btn.innerHTML = btn.dataset.label;
+}
+function flash(el, text, kind = "") { el.textContent = text; el.className = (el.classList.contains("alert") ? "alert " : "msg ") + kind; }
+
 let cam = { token: store.get("wiia_cam_token"), room: store.get("wiia_cam_room"), id: store.get("wiia_cam_id"), name: store.get("wiia_cam_name"), hasPin: store.get("wiia_cam_haspin") === "1", pin: store.get("wiia_cam_pin") };
 let pinShown = false, pinHideTimer = null;
-let stream = null, timer = null, wakeLock = null, busy = false, sent = 0;
+let stream = null, timer = null, wakeLock = null, busySending = false, sent = 0;
 const canvas = document.createElement("canvas");
 
+// ---------- status ----------
+// Three separate things, each from what this page actually knows:
+//   Camera   — this device's camera (local): not started / starting / on / stopped / permission denied / unavailable
+//   Photos   — what the server answered to the last photo (or that it couldn't be reached)
+//   Network  — the browser's own online/offline flag for this device
+const CAM = { idle: ["Not started", "neutral"], starting: ["Starting…", "info"], on: ["On", "success"], stopped: ["Stopped", "neutral"],
+  denied: ["Permission denied", "error"], unsupported: ["Unavailable", "error"], notfound: ["No camera found", "error"],
+  inuse: ["Camera in use", "error"], insecure: ["Needs https://", "error"] };
+function camState(state, detail = "") {
+  const [label, kind] = CAM[state];
+  for (const el of [$("st-camera"), $("cam-state")]) { el.textContent = label; el.className = `badge ${kind}`; }
+  $("cam-state").hidden = !cam.token;
+  $("st-camera-detail").textContent = detail;
+}
+function netState() {
+  const on = navigator.onLine;
+  $("st-net").textContent = on ? "Online" : "Offline";
+  $("st-net").className = `badge ${on ? "success" : "error"}`;
+  $("st-net").title = on ? "This device is connected to a network. It doesn't prove the server is reachable — see 'Photos to server'." : "This device has no network connection.";
+}
+window.addEventListener("online", netState); window.addEventListener("offline", netState); netState();
+
 function setStatus(text, err = false) { $("status").textContent = text; $("status").className = err ? "err" : ""; $("livestatus").textContent = text; }
+const LOOPBACK = /^(localhost|127\.\d+\.\d+\.\d+|\[::1\]|0\.0\.0\.0)$/i;
+const siteUrl = () => new URL("./", location.href);
+const localOnly = () => LOOPBACK.test(location.hostname) || location.hostname.endsWith(".localhost");
+function renderAddress() {
+  const u = siteUrl(), local = localOnly();
+  document.querySelectorAll(".siteaddr").forEach((el) => { el.textContent = u.host; });
+  $("addr-ok").hidden = local; $("addr-local").hidden = !local;
+  $("ns-3-ok").hidden = local; $("ns-3-local").hidden = !local;
+  $("link-local").hidden = !local;
+}
 function roomLink() { return cam.room ? new URL("./", location.href).href + "#room=" + encodeURIComponent(cam.room) : ""; }
 const camHeaders = () => ({ "X-Camera-Token": cam.token });
 
 function show() {
   const ready = !!cam.token;
-  $("setup").classList.toggle("hidden", ready);
-  $("camera").classList.toggle("hidden", !ready);
-  if (!ready) return;
+  hide($("setup"), ready);
+  hide($("camera"), !ready);
+  $("back-find").hidden = ready;
+  syncMenuBtn();
+  if (!ready) { $("cam-state").hidden = true; return; }
   $("who").textContent = cam.name || "this room";
-  $("roomlink").textContent = roomLink() || "(not available on this phone — press “New link”)";
-  $("devinfo").textContent = `Name: ${cam.name} · Camera ID: ${cam.id}`;
+  $("roomlink").textContent = roomLink() || "(not available on this device — press “Make a new link”)";
+  $("devname").textContent = cam.name;
+  $("devid").textContent = cam.id;
   $("camid").textContent = cam.id;
   renderPin();
-  if ($("siteaddr")) $("siteaddr").textContent = new URL("./", location.href).host;
+  renderAddress();
   let iv = store.get("wiia_interval") || "900";
   $("interval").value = iv;
   if (!$("interval").value) $("interval").value = "900";
+  $("next-steps").hidden = store.get("wiia_cam_onboarded") === "1";
+  renderConsent();
+  $("guide-btn").hidden = !$("next-steps").hidden;
+  if (!stream) camState(sent ? "stopped" : "idle");
 }
+$("next-dismiss").addEventListener("click", () => { store.set("wiia_cam_onboarded", "1"); $("next-steps").hidden = true; flash($("cam-banner"), ""); $("guide-btn").hidden = false; $("guide-btn").focus(); });
+$("guide-btn").addEventListener("click", () => { store.del("wiia_cam_onboarded"); $("next-steps").hidden = false; $("guide-btn").hidden = true; $("next-dismiss").focus(); });
 
 // ---------- set-up ----------
-$("register").onclick = async () => {
+$("pin-toggle").addEventListener("click", () => {
+  const show = $("pin").type === "password";
+  $("pin").type = show ? "text" : "password";
+  $("pin-toggle").setAttribute("aria-pressed", String(show));
+  $("pin-toggle").setAttribute("aria-label", show ? "Hide PIN" : "Show PIN");
+  $("pin-toggle").innerHTML = `<svg class="i" aria-hidden="true"><use href="#i-${show ? "eye-off" : "eye"}"/></svg>`;
+});
+$("consent").addEventListener("change", () => { $("consent-label").classList.remove("invalid"); $("consent").removeAttribute("aria-invalid"); $("consent-err").textContent = ""; });
+["name", "invite", "pin"].forEach((id) => $(id).addEventListener("input", () => {   // fixing a field clears its message
+  if ($(id).getAttribute("aria-invalid") !== "true") return;
+  $(id).removeAttribute("aria-invalid"); $(`${id}-err`).textContent = "";
+}));
+$("setup-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
   const name = $("name").value.trim();
   const pin = $("pin").value.trim();
-  if (!name) return ($("setupmsg").textContent = "Type a room name first.");
-  if (!/^\d{4,6}$/.test(pin)) return ($("setupmsg").textContent = "Choose a PIN of 4–6 digits.");
-  $("register").disabled = true;
+  if ($("register").disabled) return;                 // already sending: no second registration
+  // the message goes right under the field it is about (or above the button when it isn't about one field)
+  const fail = (text, field) => {
+    const slot = field && $(`${field.id}-err`);
+    if (slot) slot.textContent = text; else flash($("setupmsg"), text, "error");
+    if (field) { field.setAttribute("aria-invalid", "true"); field.focus(); }
+  };
+  ["name", "invite", "pin", "consent"].forEach((id) => { $(id).removeAttribute("aria-invalid"); $(`${id}-err`).textContent = ""; });
+  flash($("setupmsg"), "");
+  $("consent-label").classList.remove("invalid");
+  if (!name) return fail("Type a room name first.", $("name"));
+  if (!/^\d{4,6}$/.test(pin)) return fail("Choose a PIN of 4–6 digits.", $("pin"));
+  if (!$("consent").checked) { $("consent-label").classList.add("invalid"); return fail("Please read the points above and tick the box to agree before setting up.", $("consent")); }
+  flash($("setupmsg"), "");
+  busy($("register"), true, "Setting up…");
   try {
     const res = await fetch("api/devices/register", { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name, invite_code: $("invite").value.trim(), pin }) });
     const r = await res.json().catch(() => ({}));
-    if (!res.ok) { $("setupmsg").textContent = r.detail || `Set-up failed (${res.status})`; return; }
+    if (!res.ok) { fail(r.detail || `Set-up failed (${res.status}).`, res.status === 403 ? $("invite") : null); return; }
     cam = { token: r.camera_token, room: r.room_key, id: r.device.id, name: r.device.name, hasPin: true, pin };
     store.set("wiia_cam_pin", pin);
     store.set("wiia_cam_token", cam.token); store.set("wiia_cam_room", cam.room);
     store.set("wiia_cam_id", cam.id); store.set("wiia_cam_name", cam.name); store.set("wiia_cam_haspin", "1");
+    store.del("wiia_cam_onboarded");
+    recordConsent();
     show();
-    $("pinmsg").textContent = "Set up! Note the camera ID above, then connect your own phone with it and your PIN.";
-  } catch (e) { $("setupmsg").textContent = `Can't reach the server (${e.message}).`; }
-  finally { $("register").disabled = false; }
-};
+    flash($("cam-banner"), "Camera set up. Follow the next steps below.", "success");
+    $("pinmsg").textContent = "Set up! Note the camera ID, then connect your own phone with it and your PIN.";
+  } catch (e) { fail("Can't reach the server. Check your internet connection and try again."); }
+  finally { busy($("register"), false); }
+});
 
 function forgetCamera(message) {
   stop();
-  ["wiia_cam_token", "wiia_cam_room", "wiia_cam_id", "wiia_cam_name", "wiia_cam_haspin", "wiia_cam_pin"].forEach(store.del);
+  ["wiia_cam_token", "wiia_cam_room", "wiia_cam_id", "wiia_cam_name", "wiia_cam_haspin", "wiia_cam_pin", "wiia_consent"].forEach(store.del);
   cam = { token: "", room: "", id: "", name: "", hasPin: false, pin: "" };
   show();
-  $("setupmsg").textContent = message;
+  flash($("setupmsg"), message, "error");
 }
 
 // ---------- PIN ----------
 $("setpin").onclick = async () => {
   const pin = $("newpin").value.trim();
-  if (!/^\d{4,6}$/.test(pin)) return ($("pinmsg").textContent = "The PIN must be 4–6 digits.");
-  const res = await fetch("api/camera/pin", { method: "POST", headers: { ...camHeaders(), "Content-Type": "application/json" }, body: JSON.stringify({ pin }) });
-  if (res.status === 401) return forgetCamera("This camera was removed. Set it up again.");
-  if (!res.ok) return ($("pinmsg").textContent = `Could not set the PIN (${res.status}).`);
-  cam.hasPin = true; cam.pin = pin; store.set("wiia_cam_haspin", "1"); store.set("wiia_cam_pin", pin); $("newpin").value = ""; show();
-  $("pinmsg").textContent = "PIN saved. Connect your phone with the camera ID and this PIN.";
+  if (!/^\d{4,6}$/.test(pin)) return flash($("pinmsg"), "The PIN must be 4–6 digits.", "error");
+  busy($("setpin"), true, "Saving…");
+  try {
+    const res = await fetch("api/camera/pin", { method: "POST", headers: { ...camHeaders(), "Content-Type": "application/json" }, body: JSON.stringify({ pin }) });
+    if (res.status === 401) return forgetCamera("This camera was removed. Set it up again.");
+    if (!res.ok) return flash($("pinmsg"), `Could not set the PIN (${res.status}).`, "error");
+    cam.hasPin = true; cam.pin = pin; store.set("wiia_cam_haspin", "1"); store.set("wiia_cam_pin", pin); $("newpin").value = ""; show();
+    flash($("pinmsg"), "PIN saved. Connect your phone with the camera ID and this PIN.", "success");
+  } catch { flash($("pinmsg"), "Can't reach the server. Try again.", "error"); }
+  finally { busy($("setpin"), false); }
 };
 
-// The server keeps only a hash of the PIN, so this phone remembers the PIN it set,
+// The server keeps only a hash of the PIN, so this device remembers the PIN it set,
 // and the eye button shows it (hidden again after 10 seconds).
 function renderPin() {
   const el = $("pinstate");
-  if (!cam.hasPin) { el.textContent = "not set"; el.className = "bigid err"; $("pineye").hidden = true; return; }
+  if (!cam.hasPin) { el.textContent = "Not set"; el.className = "bigid err"; $("pineye").hidden = true; return; }
   el.className = "bigid";
   el.textContent = pinShown && cam.pin ? cam.pin : "•".repeat(cam.pin ? cam.pin.length : 4);
   $("pineye").hidden = false;
@@ -298,7 +1222,7 @@ function renderPin() {
 }
 $("pineye").onclick = () => {
   if (!cam.pin) {
-    $("pinmsg").textContent = "This phone doesn't know the PIN (it was set before this update or on another phone). Set a new PIN below and you can see it here.";
+    flash($("idmsg"), "This device doesn't know the PIN (it was set before this update or on another device). Set a new PIN in Settings and you can see it here.");
     return;
   }
   pinShown = !pinShown;
@@ -306,36 +1230,45 @@ $("pineye").onclick = () => {
   if (pinShown) pinHideTimer = setTimeout(() => { pinShown = false; renderPin(); }, 10000);
   renderPin();
 };
+$("copy-id").onclick = async () => {
+  try { await navigator.clipboard.writeText(cam.id); flash($("idmsg"), "Camera ID copied.", "success"); }
+  catch { flash($("idmsg"), "Couldn't copy. Select the camera ID and copy it by hand."); }
+  setTimeout(() => flash($("idmsg"), ""), 3000);
+};
 
 // ---------- room link ----------
 $("copy").onclick = async () => {
-  try { await navigator.clipboard.writeText(roomLink()); $("linkmsg").textContent = "Copied."; }
-  catch { $("linkmsg").textContent = "Long-press the link above to copy it."; }
+  try { await navigator.clipboard.writeText(roomLink()); flash($("linkmsg"), "Copied.", "success"); }
+  catch { flash($("linkmsg"), "Long-press the link above to copy it."); }
 };
 $("share").onclick = async () => {
   if (navigator.share) { try { await navigator.share({ title: `where-is-it AI — ${cam.name}`, url: roomLink() }); } catch {} }
-  else $("linkmsg").textContent = "Sharing isn't available here — use Copy.";
+  else flash($("linkmsg"), "Sharing isn't available here — use Copy.");
 };
-$("open").onclick = () => { if (roomLink()) window.open(roomLink(), "_blank"); };
-
-function twoStep(btn, label, action) {
-  let armed = false, t;
-  btn.onclick = async () => {
-    if (!armed) { armed = true; const old = btn.textContent; btn.textContent = label; t = setTimeout(() => { armed = false; btn.textContent = old; }, 4000); return; }
-    clearTimeout(t); armed = false; await action();
-  };
-}
-twoStep($("reset"), "Tap again to make a new link", async () => {
-  const res = await fetch("api/camera/room-key", { method: "POST", headers: camHeaders() });
-  if (res.status === 401) return forgetCamera("This camera was removed. Set it up again.");
-  const r = await res.json();
-  cam.room = r.room_key; store.set("wiia_cam_room", cam.room); show();
-  $("linkmsg").textContent = "New link made. The old link no longer works — send this one to your phone.";
-});
-twoStep($("remove"), "Tap again to delete everything", async () => {
-  const res = await fetch("api/camera", { method: "DELETE", headers: camHeaders() });
-  if (res.ok || res.status === 401) forgetCamera("Camera removed together with all its records.");
-});
+$("reset").onclick = async () => {
+  const ok = await confirmAction({ title: "Make a new room link?", text: "The old link stops working right away. Phones that joined with it will need the new link or the camera ID and PIN.", ok: "Make new link" });
+  if (!ok) return;
+  busy($("reset"), true, "Making…");
+  try {
+    const res = await fetch("api/camera/room-key", { method: "POST", headers: camHeaders() });
+    if (res.status === 401) return forgetCamera("This camera was removed. Set it up again.");
+    const r = await res.json();
+    cam.room = r.room_key; store.set("wiia_cam_room", cam.room); show();
+    flash($("linkmsg"), "New link made. The old link no longer works — send this one to your phone.", "success");
+  } catch { flash($("linkmsg"), "Can't reach the server. Try again.", "error"); }
+  finally { busy($("reset"), false); }
+};
+$("remove").onclick = async () => {
+  const ok = await confirmAction({ title: "Remove this camera?", text: "This deletes the camera and all its records. This cannot be undone.", ok: "Remove camera" });
+  if (!ok) return;
+  busy($("remove"), true, "Removing…");
+  try {
+    const res = await fetch("api/camera", { method: "DELETE", headers: camHeaders() });
+    if (res.ok || res.status === 401) { closeMenu(); forgetCamera("Camera removed together with all its records."); $("setupmsg").className = "alert success"; }
+    else alert(`The camera was not removed (server error ${res.status}). Try again.`);
+  } catch { alert("Can't reach the server. The camera was not removed."); }
+  finally { busy($("remove"), false); }
+};
 
 // ---------- camera ----------
 async function keepAwake() {
@@ -344,12 +1277,20 @@ async function keepAwake() {
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && stream) keepAwake(); });
 
 // ---------- picture shape ----------
-// Turning the phone/iPad turns the camera picture by itself (wide or tall).
-// The scan screen takes the same shape, so the whole picture is shown without big black bars.
+// Photos are always wide (horizontal). Sideways, the whole picture is used; held upright,
+// only its middle 4:3 band is kept. The scan screen shows exactly that part.
+const WIDE = 4 / 3;
+function cropBox(v) {
+  const w = v.videoWidth, h = v.videoHeight;
+  if (w >= h) return { x: 0, y: 0, w, h };
+  const ch = Math.round(w / WIDE);
+  return { x: 0, y: Math.round((h - ch) / 2), w, h: ch };
+}
 function layoutVideo() {
   const v = $("video");
   if (!v.videoWidth) return;
-  $("viewer").style.setProperty("--ar", v.videoWidth / v.videoHeight);
+  const c = cropBox(v);
+  $("viewer").style.setProperty("--ar", c.w / c.h);
   $("viewer").classList.add("fit");
 }
 $("video").addEventListener("loadedmetadata", layoutVideo);
@@ -359,15 +1300,15 @@ store.del("wiia_rotation");   // setting from the old Rotate button, no longer u
 function grab() {
   const v = $("video");
   if (!v.videoWidth) return null;
-  // the photo has the same shape as the picture: wide when the device is sideways, tall when upright
-  canvas.width = v.videoWidth; canvas.height = v.videoHeight;
-  canvas.getContext("2d").drawImage(v, 0, 0);
+  const c = cropBox(v);   // always a wide photo
+  canvas.width = c.w; canvas.height = c.h;
+  canvas.getContext("2d").drawImage(v, c.x, c.y, c.w, c.h, 0, 0, c.w, c.h);
   return new Promise((res) => canvas.toBlob(res, "image/jpeg", 0.85));
 }
 
 async function sendFrame() {
-  if (busy) return;
-  busy = true;
+  if (busySending || !hasConsent()) return;      // never sends without current consent
+  busySending = true;
   try {
     const blob = await grab();
     if (!blob) return;
@@ -392,53 +1333,203 @@ async function sendFrame() {
     const next = iv >= 60 ? ` · next photo at ${new Date(Date.now() + iv * 1000).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"})}` : "";
     setStatus(`Sending — ${sent} photo${sent === 1 ? "" : "s"} sent${next}`);
     $("last").textContent = `${new Date().toLocaleTimeString()}: ${found} (${Math.round(performance.now() - t0)} ms)`;
+    $("ns-2").classList.add("done");
   } catch (e) {
     setStatus(`Can't reach the server (${e.message}). Retrying…`, true);
-  } finally { busy = false; }
+  } finally { busySending = false; }
 }
 
 async function start() {
   store.set("wiia_interval", $("interval").value);
-  if (!navigator.mediaDevices?.getUserMedia) { setStatus("This browser can't use the camera here. Open the page over https://.", true); return; }
+  if (!window.isSecureContext) { camState("insecure", "Browsers only allow the camera on https:// pages (or on this computer as localhost). Open the page with https://."); setStatus("The camera needs a secure (https://) page.", true); return; }
+  if (!navigator.mediaDevices?.getUserMedia) { camState("unsupported", "This browser can't use a camera here. Try an up-to-date Chrome, Safari or Edge."); setStatus("This browser can't use the camera here.", true); return; }
+  // monitoring consent first (cameras set up before the consent step, or after the policy changed)
+  if (!hasConsent()) {
+    $("cd-check").checked = false; $("cd-ok").disabled = true;
+    if (!(await askDialog("consent-dialog"))) return;
+    recordConsent();
+    store.set("wiia_cam_explained", "1");     // the consent text already explains what the camera is for
+  }
+  // a blocked camera is not asked again: say how to allow it instead
+  if (await cameraBlocked()) {
+    camState("denied", "Camera access is blocked for this site. Allow it in the browser's site settings (see Settings → Camera permission), then press Start camera.");
+    setStatus("Camera access is blocked.", true);
+    return;
+  }
+  // explained once, before the browser's own permission prompt
+  if (!store.get("wiia_cam_explained")) {
+    if (!(await askDialog("notice"))) return;
+    store.set("wiia_cam_explained", "1");
+  }
+  camState("starting");
+  busy($("start"), true, "Starting…"); busy($("start2"), true, "Starting…");
   try {
-    stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false,
-    });
-  } catch (e) { setStatus(`Camera permission denied or unavailable (${e.name}).`, true); return; }
+    const chosen = $("source").value;
+    store.set("wiia_source", chosen);
+    stream = await openCamera(chosen);
+  } catch (e) {
+    busy($("start"), false); busy($("start2"), false);
+    const why = {
+      NotAllowedError: ["denied", "Camera access was not allowed. To use it, allow the camera in the browser's site settings (see Settings → Camera permission), then press Start camera."],
+      SecurityError: ["insecure", "The browser blocked the camera on this page. Open the page with https://."],
+      NotFoundError: ["notfound", "No camera was found. Connect a camera, or pick another one under Camera."],
+      OverconstrainedError: ["notfound", "The chosen camera isn't available any more. Pick another one under Camera."],
+      NotReadableError: ["inuse", "The camera is being used by another app or tab. Close it, then press Start camera."],
+      AbortError: ["inuse", "The camera couldn't start. Close other apps that use it, then press Start camera."],
+    }[e.name] || ["unsupported", `The camera couldn't start (${e.name}).`];
+    camState(why[0], why[1]);
+    setStatus(`Camera couldn't start (${e.name}).`, true);
+    return;
+  }
+  busy($("start"), false); busy($("start2"), false);
+  const lens = $("source").value === "wide" ? await widestView(stream) : "";
+  await listCameras();   // names are only known after permission
   $("video").srcObject = stream;
   await keepAwake();
   $("start").disabled = true; $("stop").disabled = false; $("snap").disabled = false;
   document.body.classList.add("running");   // shows the Stop button on the scan screen
+  camState("on");
+  flash($("cam-banner"), lens === "ultra" ? "Wide view on: using the phone's widest lens."
+    : lens === "none" ? "This browser didn't let the page use the ultra-wide lens, so the normal back camera is used. For a wider view, hold the phone sideways."
+    : "", lens === "none" ? "warn" : "success");
   setStatus("Starting…");
   setTimeout(sendFrame, 1500);
   timer = setInterval(sendFrame, Number($("interval").value) * 1000);
+  $("stop").focus({ preventScroll: true });
 }
 
 function stop() {
+  const wasOn = !!stream;
   clearInterval(timer); timer = null;
   if (stream) stream.getTracks().forEach((t) => t.stop());
   stream = null;
+  $("video").srcObject = null;               // no frozen black frame in the preview
   try { wakeLock && wakeLock.release(); } catch {}
   $("start").disabled = false; $("stop").disabled = true; $("snap").disabled = true;
   document.body.classList.remove("running");
   $("viewer").classList.remove("fit");   // back to the default box until the camera runs again
-  if (!$("status").classList.contains("err")) setStatus(`Stopped — ${sent} photo${sent === 1 ? "" : "s"} sent`);
+  if (wasOn) camState("stopped");
+  if (!$("status").classList.contains("err")) setStatus(sent ? `Stopped — ${sent} photo${sent === 1 ? "" : "s"} sent` : "Not started");
 }
 
 async function snapshot() {
+  if (!hasConsent()) return;                     // test photos follow the same consent rule
   const blob = await grab();
   if (!blob) return;
   const form = new FormData();
   form.append("file", blob, "photo.jpg");
+  busy($("snap"), true, "Saving…");
   try {
     const res = await fetch("api/test-photos", { method: "POST", headers: camHeaders(), body: form });
     if (!res.ok) throw new Error(`server error ${res.status}`);
     const r = await res.json();
     $("last").textContent = `Saved test photo ${r.saved} (${r.total} saved in total)`;
   } catch (e) { setStatus(`Could not save the test photo (${e.message})`, true); }
+  finally { busy($("snap"), false); $("snap").disabled = !stream; }
 }
 
+// ---------- lenses ----------
+// "Wide view (0.5×)": the phone's ultra-wide lens, for a small room. Browsers expose it in different ways:
+// iPhone Safari as a separate camera ("Back Ultra Wide Camera") and/or a combined camera ("Back Dual Wide /
+// Triple Camera") that reaches 0.5× by zooming out; Android Chrome sometimes as a zoom below 1×. So: open the
+// ultra-wide camera if there is one, otherwise the combined one, then zoom out as far as the camera allows,
+// and check what we actually got.
+const ULTRA = /ultra\s*wide/i, MULTI = /dual\s*wide|triple|dual camera/i;
+const FRONT = /\bfront\b|facing front|\buser\b/i, BACK = /\bback\b|facing back|\brear\b|environment/i;
+async function videoInputs() {
+  try { return (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "videoinput"); }
+  catch { return []; }
+}
+function wideLens(cams) {
+  return cams.find((d) => ULTRA.test(d.label)) || cams.find((d) => MULTI.test(d.label) && !FRONT.test(d.label));
+}
+async function openCamera(chosen) {
+  const size = { width: { ideal: 1920 }, height: { ideal: 1080 } };
+  let video = { ...size, facingMode: { ideal: "environment" } };
+  if (chosen === "wide") {
+    const lens = wideLens(await videoInputs());         // names are known once the camera was allowed before
+    if (lens) video = { ...size, deviceId: { exact: lens.deviceId } };
+  } else if (chosen) {
+    video = { ...size, deviceId: { exact: chosen } };
+  }
+  return navigator.mediaDevices.getUserMedia({ video, audio: false });
+}
+// After opening with "wide": make sure it's really the widest lens. Returns "ultra" or "none".
+async function widestView(s) {
+  let track = s.getVideoTracks()[0];
+  if (!ULTRA.test(track.label) && !MULTI.test(track.label)) {
+    const lens = wideLens(await videoInputs());         // first time: names were only known after permission
+    if (lens && lens.deviceId !== track.getSettings?.().deviceId) {
+      try {
+        const again = await navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: lens.deviceId },
+          width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+        s.getTracks().forEach((t) => { t.stop(); s.removeTrack(t); });
+        again.getVideoTracks().forEach((t) => s.addTrack(t));
+        track = s.getVideoTracks()[0];
+      } catch {}
+    }
+  }
+  let zoomed = false;
+  try {                                                   // zoom out as far as this camera goes
+    const zoom = track.getCapabilities?.().zoom, now = track.getSettings?.().zoom;
+    if (zoom && typeof zoom.min === "number" && (now === undefined || zoom.min < now)) {
+      await track.applyConstraints({ advanced: [{ zoom: zoom.min }] });
+      zoomed = zoom.min < 1 || MULTI.test(track.label);
+    }
+  } catch {}
+  return ULTRA.test(track.label) || zoomed ? "ultra" : "none";
+}
+
+// ---------- which camera: phone back camera, laptop webcam, USB camera, HDMI capture card ----------
+async function listCameras() {
+  if (!navigator.mediaDevices?.enumerateDevices) { $("source-field").hidden = true; return; }
+  try {
+    const cams = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "videoinput");
+    const sel = $("source"), keep = sel.value || store.get("wiia_source") || "";
+    sel.innerHTML = "";
+    // Phone lenses: the default option already opens the main back camera, and the
+    // front camera is useless for watching a room — so list only the ultra-wide lens.
+    // Cameras without front/back in their name (webcam, USB, capture card) stay listed.
+    const named = cams.every((d) => d.label);   // names appear only after permission
+    // other cameras (webcam, USB camera, capture card) stay listed; a phone's own lenses are offered as
+    // "Back camera" and "Wide view (0.5×)"
+    const extra = !named ? [] : cams.filter((d) => !FRONT.test(d.label) && !BACK.test(d.label));
+    const phone = cams.some((d) => FRONT.test(d.label) || BACK.test(d.label));
+    sel.append(new Option(phone ? "Back camera" : extra.length ? "Default camera" : "Camera", ""));
+    // "Wide view" for every phone: iPhones name the lens; on Android it is often only reachable by zooming
+    // out, which shows once the camera runs. If this phone can't, the page says so after starting.
+    // Before the camera was allowed (no names yet), a saved "wide" choice is kept.
+    if ((named && (wideLens(cams) || cams.some((d) => BACK.test(d.label)))) || (!named && keep === "wide"))
+      sel.append(new Option("Wide view (0.5×) — best for a small room", "wide"));
+    // Android often lists its other back lenses as extra cameras ("camera2 2, facing back"): offer them too
+    const androidBacks = named ? cams.filter((d) => /camera2|facing back/i.test(d.label) && BACK.test(d.label)) : [];
+    androidBacks.slice(1).forEach((d, i) => sel.append(new Option(`Back camera ${i + 2}`, d.deviceId)));
+    extra.forEach((d, i) => sel.append(new Option(d.label || `Camera ${i + 1}`, d.deviceId)));
+    const old = keep && keep !== "wide" && cams.find((d) => d.deviceId === keep && ULTRA.test(d.label));
+    if (old && [...sel.options].some((o) => o.value === "wide")) { sel.value = "wide"; store.set("wiia_source", "wide"); return; }
+    if ([...sel.options].some((o) => o.value === keep)) sel.value = keep;
+    $("source-field").hidden = sel.options.length < 2;
+  } catch {}
+}
+listCameras();
+navigator.mediaDevices?.addEventListener?.("devicechange", listCameras);
+// choosing another camera while it runs switches right away (before, it only changed at the next Start)
+$("source").addEventListener("change", () => {
+  store.set("wiia_source", $("source").value);
+  if (stream) { stop(); start(); }
+});
+
+window.addEventListener("beforeunload", (e) => { if (stream) { e.preventDefault(); e.returnValue = ""; } });
 $("start").addEventListener("click", start);
+$("start2").addEventListener("click", () => { if (!$("start").disabled) start(); });
+// a new photo interval applies right away, also while the camera runs
+$("interval").addEventListener("change", () => {
+  store.set("wiia_interval", $("interval").value);
+  if (!timer) return;
+  clearInterval(timer);
+  timer = setInterval(sendFrame, Number($("interval").value) * 1000);
+  setStatus(`Photo interval changed: ${$("interval").selectedOptions[0].text.split(" — ")[0].toLowerCase()}`);
+});
 $("stop").addEventListener("click", stop);
 $("stop2").addEventListener("click", stop);
 $("snap").addEventListener("click", snapshot);
@@ -455,7 +1546,7 @@ $("snap").addEventListener("click", snapshot);
     cam.hasPin = !!r.device.has_pin; store.set("wiia_cam_haspin", cam.hasPin ? "1" : "0");
     if (!cam.hasPin) { cam.pin = ""; store.del("wiia_cam_pin"); }
     show();
-    if (!cam.hasPin) $("pinmsg").textContent = "Set a PIN so you can connect your phone with the camera ID.";
+    if (!cam.hasPin) { flash($("pinmsg"), "Set a PIN so you can connect your phone with the camera ID."); openMenu("newpin"); }
   } catch {}
 })();
 </script>

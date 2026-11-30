@@ -74,6 +74,14 @@ CREATE TABLE IF NOT EXISTS zones (
     polygon_json TEXT NOT NULL,
     PRIMARY KEY (device_id, name)
 );
+
+CREATE TABLE IF NOT EXISTS place_aliases (   -- "desk" means the table in THIS room (the owner said so)
+    device_id  TEXT NOT NULL,
+    asked      TEXT NOT NULL,
+    place      TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (device_id, asked)
+);
 """
 
 INDEXES = """
@@ -283,6 +291,7 @@ class Database:
     def delete_history(self, dev_id: str) -> int:
         with self.connect() as c:
             c.execute("DELETE FROM detections WHERE device_id = ?", (dev_id,))
+            c.execute("DELETE FROM place_aliases WHERE device_id = ?", (dev_id,))
             return c.execute("DELETE FROM frames WHERE device_id = ?", (dev_id,)).rowcount
 
     def delete_device(self, dev_id: str) -> None:
@@ -304,6 +313,35 @@ class Database:
             c.execute("DELETE FROM zones WHERE device_id = ?", (dev_id,))
             c.executemany("INSERT INTO zones (device_id, name, label, polygon_json) VALUES (?, ?, ?, ?)",
                           [(dev_id, z["name"], z["label"], json.dumps(z["polygon"])) for z in zones])
+
+    # ---------- place words the owner explained ("desk" = the table), per device ----------
+    def place_alias(self, dev_id: str | None, asked: str) -> str | None:
+        with self.connect() as c:
+            row = c.execute("SELECT place FROM place_aliases WHERE device_id IS ? AND asked = ?",
+                            (dev_id, asked)).fetchone()
+        return row[0] if row else None
+
+    def set_place_alias(self, dev_id: str | None, asked: str, place: str) -> None:
+        with self.connect() as c:
+            c.execute("INSERT OR REPLACE INTO place_aliases (device_id, asked, place, created_at) VALUES (?, ?, ?, ?)",
+                      (dev_id, asked, place, to_iso(datetime.now(timezone.utc))))
+
+    def detections_in_frame(self, frame_id: int, device_id: str | None = None) -> list[DetectionRecord]:
+        """Everything recorded in one photo, most confident first (ties: record id)."""
+        with self.connect() as c:
+            rows = c.execute("SELECT * FROM detections WHERE frame_id = ? AND device_id IS ? "
+                             "ORDER BY confidence DESC, id ASC", (frame_id, device_id)).fetchall()
+        return [self._det(r) for r in rows]
+
+    def place_phrases(self, device_id: str | None, since: datetime) -> list[tuple[str, str | None, str]]:
+        """(location_label, location_ko, latest detected_at) of every place phrase seen since `since`,
+        newest first: which places this camera has recorded."""
+        with self.connect() as c:
+            rows = c.execute(
+                "SELECT location_label, location_ko, MAX(detected_at) AS t FROM detections "
+                "WHERE device_id IS ? AND detected_at >= ? GROUP BY location_label, location_ko "
+                "ORDER BY t DESC LIMIT 400", (device_id, to_iso(since))).fetchall()
+        return [(r[0], r[1], r[2]) for r in rows]
 
     # ---------- writes ----------
     def add_frame(self, captured_at: datetime, detections: list[dict],
@@ -358,6 +396,17 @@ class Database:
                 "SELECT id, captured_at, camera_id, interval_s FROM frames WHERE device_id IS ? "
                 "ORDER BY captured_at DESC, id DESC LIMIT 1", (device_id,)
             ).fetchone()
+        if not row:
+            return None
+        return FrameRecord(row["id"], from_iso(row["captured_at"]), row["camera_id"], row["interval_s"])
+
+    def latest_frame_between(self, device_id: str | None, start: datetime, end: datetime) -> FrameRecord | None:
+        """The newest photo taken in [start, end) (for "what was on the desk this morning?")."""
+        with self.connect() as c:
+            row = c.execute(
+                "SELECT id, captured_at, camera_id, interval_s FROM frames WHERE device_id IS ? "
+                "AND captured_at >= ? AND captured_at < ? ORDER BY captured_at DESC, id DESC LIMIT 1",
+                (device_id, to_iso(start), to_iso(end))).fetchone()
         if not row:
             return None
         return FrameRecord(row["id"], from_iso(row["captured_at"]), row["camera_id"], row["interval_s"])

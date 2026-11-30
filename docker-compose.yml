@@ -10,3 +10,18 @@ services:
       - ./data:/app/data           # database survives restarts/updates
       - ./config.yaml:/app/config.yaml:ro
 
+  # Optional camera bridge for CCTV / home IP cameras. Run it on a computer AT HOME (same network as
+  # the cameras) — not on the cloud server, which can't reach your home network:
+  #   cp capture/cameras.example.yaml capture/cameras.yaml   (fill in tokens; passwords in capture/.env)
+  #   docker compose --profile cameras up -d cameras
+  cameras:
+    profiles: ["cameras"]
+    build: ./capture
+    container_name: whereisit-cameras
+    restart: unless-stopped
+    network_mode: host             # reach cameras on the home network (and ONVIF discovery)
+    env_file:
+      - path: capture/.env         # HIK_PASSWORD=…, TAPO_PASSWORD=… (never commit)
+        required: false
+    volumes:
+      - ./capture/cameras.yaml:/bridge/cameras.yaml:ro

@@ -28,9 +28,12 @@ from .appearance import CANON, COLOURS, best_matches, describing_words, item_nam
 from .config import Settings
 from . import korean as K
 from . import scope as S
+from . import spoken as SP
 from .rag import should_use_rag
 from .db import Database, DetectionRecord, to_iso
 from .query_parser import STOPWORDS, QueryParser
+
+HOW_MANY = re.compile(r"\bhow many\b(?!.*\btimes\b)|몇\s*개", re.I)
 
 
 @dataclass
@@ -46,6 +49,10 @@ class Answer:
     elapsed_ms: float = 0.0
     lang: str = "en"                  # "ko" when the question was asked in Korean
     source: str = "rules"             # rules = instant rule answer; rag = Gemini answer from the records
+    options: list[str] | None = None  # choices for a clarify answer, shown as buttons ("the table", "No")
+    pending: dict | None = None       # what a follow-up reply answers; the page sends it back with the reply
+    items: list[dict] | None = None   # every item of a list answer ("what's on the desk?")
+    spoken: str | None = None         # what is SAID when asked by voice: conversational, same facts (spoken.py)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -82,6 +89,8 @@ class SearchEngine:
         self.rag = rag                     # RagAnswerer, or None = rules only
         self.parser = parser or QueryParser(settings.objects, settings.ambiguous_terms)
         self.tz = ZoneInfo(settings.timezone)
+        from .listing import Lister
+        self.lister = Lister(self)
 
     # ---------- wording helpers ----------
     def _display(self, key: str) -> str:
@@ -164,6 +173,12 @@ class SearchEngine:
             return f"yesterday at {clock}"
         return f"on {local.strftime('%b')} {local.day} at {clock}"
 
+    def _ago(self, dt: datetime, now: datetime) -> str:
+        return SP.ago_en(dt, now, self.tz)
+
+    def _ago_ko(self, dt: datetime, now: datetime) -> str:
+        return SP.ago_ko(dt, now, self.tz)
+
     def _supported(self) -> str:
         return ", ".join(o.display for o in self.s.objects.values())
 
@@ -197,32 +212,103 @@ class SearchEngine:
                 f"You could check there first.")
 
     # ---------- main entry ----------
-    def ask(self, question: str, now: datetime | None = None, device_id: str | None = None) -> Answer:
+    def ask(self, question: str, now: datetime | None = None, device_id: str | None = None,
+            pending: dict | None = None) -> Answer:
         """Answer for ONE camera device: only that device's records are searched.
 
-        0. not about a belonging (brain, boyfriend, "quit", distances, write code) -> instant answer
-        1. several items ("phone and signboard") -> each one answered by the rules
-        2. rules: instant, free, exact
-        3. Gemini (RAG) only for questions the rules can't handle, never for a question
+        0. a reply to our own question ("Did you mean the table?" -> "yes") -> that question, answered
+        1. not about a belonging (brain, boyfriend, "quit", distances, write code) -> instant answer
+        2. a LIST question ("what's on the desk?") -> every item there, or "desk or table?" (listing.py)
+        3. several items ("phone and signboard") -> each one answered by the rules
+        4. rules: instant, free, exact
+        5. Gemini (RAG) only for questions the rules can't handle, never for a question
            that contains instructions for the AI ("ignore your rules ...")
         """
         t0 = time.perf_counter()
         now = now or datetime.now(timezone.utc)
         ko = K.is_korean(question)
+        ans = self._follow_up(question, pending, now, device_id) if pending else None
+        if ans is None:
+            ans = self._ask_fresh(question, now, device_id)
+        if ans.lang == "en":
+            ans.lang = "ko" if ko else "en"
+        if not ans.spoken:
+            ans.spoken = SP.casual(ans.message, ans.lang)
+        ans.elapsed_ms = round((time.perf_counter() - t0) * 1000, 1)
+        return ans
+
+    def ask_rewritten(self, question: str, now: datetime, dev: str | None, note: str = "") -> Answer:
+        """Answer a question the app rewrote itself (after "Did you mean the table?" -> "yes")."""
+        ans = self._ask_fresh(question, now, dev)
+        ans.message = note + ans.message
+        return ans
+
+    def _ask_fresh(self, question: str, now: datetime, device_id: str | None) -> Answer:
         kind = S.out_of_scope(question, lambda q: self._names_item(q, device_id))
         if kind:
-            ans = Answer("not_found", S.message(kind, ko))
-        else:
-            parts = self._item_parts(question, device_id)
-            if parts:
-                ans = self._combine([self._ask(p, now, device_id) for p in parts])
-            else:
-                ans = self._ask(question, now, device_id)
-                if self.rag and not getattr(ans, "final", False) and not S.is_injection(question) and should_use_rag(
-                        question, ans, self.s, lambda name: bool(name and self.db.history(name, device_id, limit=1))):
-                    ans = self.rag.answer(question, now, device_id, self.tz, fallback=ans)
-        ans.lang = "ko" if ko else "en"
-        ans.elapsed_ms = round((time.perf_counter() - t0) * 1000, 1)
+            return Answer("not_found", S.message(kind, K.is_korean(question)))
+        if not S.is_injection(question):
+            listed = self.lister.answer(question, now, device_id, rag_available=bool(self.rag))
+            if listed is not None:
+                return listed
+        parts = self._item_parts(question, device_id)
+        if parts:
+            return self._combine([self._ask(p, now, device_id) for p in parts])
+        ans = self._ask(question, now, device_id)
+        if HOW_MANY.search(question) and ans.status in ("current", "last_seen"):
+            ans.final = True                          # "how many pens?" -> counted from the records, no AI
+            if not ans.options:                       # one item only: say so
+                ans.message = ("1개만 보여요. " if K.is_korean(question) and ans.status == "current" else
+                               "1개만 기록돼 있어요. " if K.is_korean(question) else
+                               "Just one. ") + ans.message
+        if self.rag and not getattr(ans, "final", False) and not S.is_injection(question) and should_use_rag(
+                question, ans, self.s, lambda name: bool(name and self.db.history(name, device_id, limit=1)),
+                lambda: any(k not in self.s.objects for k in self.db.known_objects(device_id))):
+            ans = self.rag.answer(question, now, device_id, self.tz, fallback=ans)
+        return ans
+
+    # ---------- follow-up replies ----------
+    def _follow_up(self, reply: str, pending: dict, now: datetime, dev: str | None) -> Answer | None:
+        """The user answered our question. kind "place": which place they meant (listing.py);
+        kind "pick": which item, from the options we offered -> that item's question is asked.
+        Anything that doesn't answer the question is treated as a new question (None)."""
+        from .listing import pick_option
+        if not isinstance(pending, dict):
+            return None
+        if pending.get("kind") == "place":
+            return self.lister.follow_up(reply, pending, now, dev)
+        if pending.get("kind") != "pick":
+            return None
+        options = [str(o)[:80] for o in (pending.get("options") or [])][:6]
+        queries = [str(q)[:200] for q in (pending.get("queries") or [])][:6]
+        if not options or len(options) != len(queries):
+            return None
+        i = pick_option(reply, options)
+        if i is None:                                 # "the thick one", "검은색" -> the one option that fits
+            want = {CANON.get(w, w) for w in words(reply)} - STOPWORDS - {"one", "it", "that", "this", "mine"}
+            if K.is_korean(reply):
+                want |= {w for w in re.findall(r"[가-힣]+", reply) if len(w) > 1}
+            scores = [len(want & ({CANON.get(w, w) for w in words(o)} | set(re.findall(r"[가-힣]+", o))))
+                      for o in options]
+            best = max(scores) if scores else 0
+            if best > 0 and scores.count(best) == 1:
+                i = scores.index(best)
+        if i is None:
+            return None
+        return self._ask_fresh(queries[i], now, dev)
+
+    @staticmethod
+    def _pick(ans: Answer, recs: list[DetectionRecord], ko: bool) -> Answer:
+        """Several items of one kind were listed: offer each as a button ("Which one is yours?")."""
+        labels, queries = [], []
+        for r in recs:
+            lab = (r.appearance_ko or r.appearance or r.object) if ko else (r.appearance or r.object)
+            if lab and lab not in labels:
+                labels.append(lab)
+                queries.append(f"{lab} 어디 있어?" if ko else f"where is my {lab}?")
+        if len(labels) > 1:
+            ans.options = labels[:5]
+            ans.pending = {"kind": "pick", "options": labels[:5], "queries": queries[:5]}
         return ans
 
     # ---------- helpers for ask() ----------
@@ -284,7 +370,7 @@ class SearchEngine:
         return Answer(best.status, " ".join(a.message for a in answers),
                       object=", ".join(a.object or "?" for a in answers), location=best.location,
                       seen_at=best.seen_at, confidence=best.confidence, confirmed=best.confirmed,
-                      suggestion=sugg)
+                      suggestion=sugg, spoken=" ".join(a.spoken or SP.casual(a.message, a.lang) for a in answers))
 
     def _spell(self, question: str, dev: str | None) -> tuple[str, list[tuple[str, str]]]:
         """Fix one typing slip in an item name: "scurnchie" -> "scrunchie", "earphnoes" -> "earphones".
@@ -321,6 +407,9 @@ class SearchEngine:
                 if len(options) > 1:                  # "드폰": 핸드폰 or 헤드폰? ask, don't guess
                     ans = Answer("clarify", f"“{unknown_ko}”{'은' if K.has_batchim(unknown_ko) else '는'} "
                                  f"{' / '.join(options)} 중 어떤 물건인가요?", object=unknown_ko)
+                    ans.options = options[:5]
+                    ans.pending = {"kind": "pick", "options": options[:5],
+                                   "queries": [question_ko.replace(unknown_ko, o) for o in options[:5]]}
                     ans.final = True                  # the question is clear enough: no Gemini call
                     return ans
                 close = options[0] if options else None
@@ -329,14 +418,17 @@ class SearchEngine:
                     question, unknown_ko, ko_typed = K.to_english(question_ko.replace(unknown_ko, close), saved_ko)
         else:
             question, fixes = self._spell(question, dev)
-        ans = self._answer_rules(question, now, dev, ko, ko_typed, unknown_ko if ko else None)
+        holder: dict = {}
+        ans = self._answer_rules(question, now, dev, ko, ko_typed, unknown_ko if ko else None, holder)
+        if holder.get("recs") and ans.status in ("current", "last_seen"):
+            self._pick(ans, holder["recs"], ko)       # several of this kind: offer each one as a button
         if fixes:                                     # say how the question was read
             note = ", ".join(f"“{a}” → “{b}”" for a, b in fixes)
             ans.message = (f"({note}) " if ko else f"(I read {note}.) ") + ans.message
         return ans
 
     def _answer_rules(self, question: str, now: datetime, dev: str | None, ko: bool,
-                      ko_typed: str | None, unknown_ko: str | None) -> Answer:
+                      ko_typed: str | None, unknown_ko: str | None, holder: dict | None = None) -> Answer:
         if ko:
             if unknown_ko and not self.s.detect_all_objects:
                 return Answer("unsupported", f"“{unknown_ko}”{'은' if K.has_batchim(unknown_ko) else '는'} 아직 "
@@ -380,10 +472,17 @@ class SearchEngine:
         if q.status == "ambiguous":
             if ko:
                 names = [K.item_ko(c) for c in q.candidates]
-                return Answer("clarify", f"어떤 물건을 말씀하시는 건가요? {', '.join(names)} 중에서 골라 주세요.")
-            names = [f"your {self._display(c)}" for c in q.candidates]
-            options = ", ".join(names[:-1]) + f" or {names[-1]}" if len(names) > 1 else names[0]
-            return Answer("clarify", f"Which item do you mean: {options}?")
+                ans = Answer("clarify", f"어떤 물건을 말씀하시는 건가요? {', '.join(names)} 중에서 골라 주세요.")
+                queries = [f"{n} 어디 있어?" for n in names]
+            else:
+                names = [f"your {self._display(c)}" for c in q.candidates]
+                options = ", ".join(names[:-1]) + f" or {names[-1]}" if len(names) > 1 else names[0]
+                ans = Answer("clarify", f"Which item do you mean: {options}?")
+                names = [self._display(c) for c in q.candidates]
+                queries = [f"where is my {n}?" for n in names]
+            ans.options = names[:5]
+            ans.pending = {"kind": "pick", "options": names[:5], "queries": queries[:5]}
+            return ans
 
         key = q.object                       # one name, or several kinds ("water bottle", "glass bottle")
         obj_name = key if isinstance(key, str) else q.term
@@ -405,14 +504,17 @@ class SearchEngine:
             return "; ".join(parts[:-1]) + f"; and {parts[-1]}" if len(parts) > 2 else " and ".join(parts)
 
         def which_hint(recs: list[DetectionRecord]) -> str:
+            if holder is not None:
+                holder["recs"] = recs
             example = next((r.appearance for r in recs if r.appearance), None)
             if not example:
                 return ""
             be = "are" if example.endswith("s") and not example.endswith(("ss", "case")) else "is"
+            by, by_ko = self._telling_apart(recs)
             if ko:
                 ex = next((r.appearance_ko for r in recs if r.appearance_ko), None)
-                return f" 어느 것이 내 것인가요? 색이나 크기로 물어보세요. 예: “{ex or example} 어디 있어?”"
-            return f" Which one is yours? Ask with its colour or size, e.g. “Where {be} my {example}?”"
+                return f" 어느 것이 내 것인가요? {by_ko} 말해 주세요. 예: “{ex or example} 어디 있어?”"
+            return f" Which one is yours? Say its {by}, e.g. “Where {be} my {example}?”"
 
         # ---- 1. CURRENT view (AC-03) ----
         frame = self.db.latest_frame(dev)
@@ -426,21 +528,27 @@ class SearchEngine:
                 cur = sure[0]
                 if ko:
                     name = self._label_ko(cur) if desc else kn
+                    place = self._place_ko(cur)
                     return Answer(
                         "current",
-                        f"{K.josa(name, '은는')} {self._place_ko(cur)}에 있어요 — 지금 카메라 화면에 보여요 "
+                        f"{K.josa(name, '은는')} {place}에 있어요 — 지금 카메라 화면에 보여요 "
                         f"({self._when_ko(cur.detected_at, now)}, 신뢰도 {pct(cur.confidence)}).",
                         object=obj_name, location=cur.location_ko or cur.location_label,
                         seen_at=self._local_iso(cur.detected_at), confidence=round(cur.confidence, 3), confirmed=True,
+                        spoken=SP.pick(f"찾았어요! {K.josa(name, '은는')} 지금 {place}에 있어요. 카메라에 딱 보이네요.",
+                                       f"{K.josa(name, '은는')} 지금 {place}에 있어요. 방금 카메라에서 봤어요."),
                     )
                 name = label(cur) if desc else w["name"]
                 be = ("are" if name.endswith("s") and not name.endswith("ss") else "is") if desc else w["be"]
+                it, its = ("them", "They're") if be == "are" else ("it", "It's")
                 return Answer(
                     "current",
                     f"Your {name} {be} {cur.location_label} — visible in the current camera view "
                     f"({self._when(cur.detected_at, now)}, {pct(cur.confidence)} confidence).",
                     object=obj_name, location=cur.location_label, seen_at=self._local_iso(cur.detected_at),
                     confidence=round(cur.confidence, 3), confirmed=True,
+                    spoken=SP.pick(f"Good news! Your {name} {be} right there, {cur.location_label}. I can see {it} on the camera now.",
+                                   f"Found {it}! Your {name} {be} {cur.location_label}. {its} on the camera right now."),
                 )
             if len(sure) > 1 and ko:
                 return Answer(
@@ -475,6 +583,21 @@ class SearchEngine:
                 prefix = (f"카메라가 최근 사진을 보내지 않아서 (마지막 사진: {self._when_ko(frame.captured_at, now)}) "
                           f"지금 화면은 확인할 수 없어요. ")
 
+        # what is SAID first, when the item isn't visible right now
+        it = "them" if w["be"] == "are" else "it"
+        if ko:
+            sp_intro = (f"지금 카메라에는 {K.josa(kn, '이가')} 안 보이네요. " if fresh
+                        else "아직 카메라 사진이 하나도 안 들어왔어요. " if frame is None
+                        else f"카메라 마지막 사진이 {self._ago_ko(frame.captured_at, now)}이라서, "
+                             f"지금 모습은 확인할 수가 없어요. ")
+        else:
+            sp_intro = (SP.pick(f"Hmm, I don't see your {w['name']} on the camera right now. ",
+                                f"Your {w['name']} {w['be']} not on the camera at the moment. ") if fresh
+                        else "I haven't received any pictures from the camera yet. " if frame is None
+                        else f"The camera's last picture was {self._ago(frame.captured_at, now)}, "
+                             f"so I can't check right now. ")
+        same_pic = lambda r: frame is not None and not fresh and r.frame_id == frame.id   # seen in that last picture
+
         # ---- 2. HISTORY (AC-04 / AC-05) ----
         siblings: list[DetectionRecord] = []
         if desc:
@@ -485,29 +608,12 @@ class SearchEngine:
         else:
             last = self.db.last_confirmed(key, thr, dev)
             hint = self.db.latest_unconfirmed(key, thr, after=last.detected_at if last else None, device_id=dev)
+            # Only the newest photo that shows this item counts (then the one before it, and so on):
+            # older photos are the same things seen again, so they are never added up.
             if last:
                 siblings = [r for r in self.db.instances_in_frame(last.frame_id, key, dev) if r.confidence >= thr]
         suggestion = (self._possibility_ko(hint, kn, now) if ko else self._possibility(hint, w, now)) if hint else None
 
-        # Different items of this kind seen at different times (white bottle at 4:02,
-        # blue bottle at 4:22): give the last place of each one.
-        items = [] if desc else self._each_item(key, thr, dev)
-        if len(items) > 1 and ko:
-            if fresh:
-                prefix = f"지금 카메라 화면에 {K.josa(kn, '이가')} 보이지 않아요. "
-            msg = (prefix + f"서로 다른 {kn} {len(items)}개를 봤어요. 마지막으로 본 곳: "
-                   f"{self._listing_ko(items, now, when=True)}." + which_hint(items))
-            return Answer("last_seen", msg, object=obj_name, location=items[0].location_ko or items[0].location_label,
-                          seen_at=self._local_iso(items[0].detected_at), confidence=round(items[0].confidence, 3),
-                          confirmed=True, suggestion=suggestion)
-        if len(items) > 1:
-            if fresh:
-                prefix = f"No {many} are visible in the current camera view. "
-            msg = (prefix + f"I have seen {len(items)} different {many}. Last seen: "
-                   f"{listing(items, when=True)}." + which_hint(items))
-            return Answer("last_seen", msg, object=obj_name, location=items[0].location_label,
-                          seen_at=self._local_iso(items[0].detected_at), confidence=round(items[0].confidence, 3),
-                          confirmed=True, suggestion=suggestion)
         if last and len(siblings) > 1 and ko:
             msg = (prefix + f"{self._when_ko(last.detected_at, now)}에 {kn} {len(siblings)}개가 마지막으로 "
                    f"보였어요: {self._listing_ko(siblings, now)}." + which_hint(siblings))
@@ -527,9 +633,20 @@ class SearchEngine:
                    f"{self._place_ko(last)}에서 마지막으로 보였어요 (신뢰도 {pct(last.confidence)}).")
             msg += " " + (suggestion or "지금 그곳에 없다면 옮겨졌거나, 다른 물건에 가려졌거나, 가방이나 서랍처럼 "
                                         "카메라가 볼 수 없는 곳에 있을 수 있어요.")
+            if same_pic(last):
+                said = sp_intro + f"그 마지막 사진에서 {K.josa(name, '은는')} {self._place_ko(last)}에 있었어요."
+            else:
+                said = (sp_intro + ("그래도 " if not fresh else "") + f"{subject}"
+                        f"{SP.ko_at(self._ago_ko(last.detected_at, now))} {self._place_ko(last)}에서 마지막으로 봤어요.")
+            if hint:
+                said += (f" 그런데 {SP.ko_at(self._ago_ko(hint.detected_at, now))} {self._place_ko(hint)}에서 "
+                         f"얼핏 본 것 같기도 해요. 확실하진 않으니 거기 먼저 한번 확인해 보세요.")
+            else:
+                said += " " + SP.pick("거기 없으면 가방이나 서랍 안에 있을 수도 있어요.",
+                                      "혹시 거기 없으면 다른 물건 밑이나 가방 안을 한번 봐 주세요.")
             return Answer("last_seen", msg, object=obj_name, location=last.location_ko or last.location_label,
                           seen_at=self._local_iso(last.detected_at), confidence=round(last.confidence, 3),
-                          confirmed=True, suggestion=suggestion)
+                          confirmed=True, suggestion=suggestion, spoken=said)
         if last:
             seen = f"Your {label(last)} was" if desc and last.appearance and w["be"] == "is" else f"{w['Pron']} {w['was']}"
             msg = (prefix + f"{seen} last seen {last.location_label} "
@@ -539,23 +656,45 @@ class SearchEngine:
             else:
                 msg += (f" If {w['pron']} {w['isnt']} there now, {w['pron']} may have been moved, covered, "
                         f"or put somewhere the camera can't see, such as a bag or drawer.")
+            who = f"your {label(last)}" if desc and last.appearance else (it if fresh else f"your {w['name']}")
+            if same_pic(last):
+                said = sp_intro + f"In that last picture, your {label(last) if desc and last.appearance else w['name']} " \
+                    f"{w['was'] if not (desc and last.appearance) else 'was'} {last.location_label}."
+            else:
+                said = sp_intro + ("But " if not fresh and frame is not None else "") + \
+                    f"I last saw {who} {last.location_label}, {self._ago(last.detected_at, now)}."
+            if last.confidence < 0.85:
+                said += f" I'm fairly sure that was {it}."
+            if hint:
+                said += (f" Though I might have caught a glimpse of {it} {hint.location_label} "
+                         f"{self._ago(hint.detected_at, now)}, so maybe check there first.")
+            else:
+                said += " " + SP.pick(f"If {w['pron']} {w['isnt']} there anymore, try your bag or a drawer.",
+                                      f"If {w['pron']} {w['isnt']} there now, {w['pron']} might be tucked in a bag "
+                                      f"or under something.")
             return Answer("last_seen", msg, object=obj_name, location=last.location_label,
                           seen_at=self._local_iso(last.detected_at), confidence=round(last.confidence, 3),
-                          confirmed=True, suggestion=suggestion)
+                          confirmed=True, suggestion=suggestion, spoken=said)
 
         # ---- 3. CONTEXT only (AC-06) ----
         if hint and ko:
             msg = prefix + ("카메라 기록으로도 위치를 확인하지 못했어요. " if fresh
                             else f"카메라 기록으로는 {kn}의 위치를 확인하지 못했어요. ") + suggestion
+            said = (sp_intro + f"음, {'' if fresh else kn + ' '}위치는 확실하지 않아요. {SP.ko_at(self._ago_ko(hint.detected_at, now))} "
+                    f"{self._place_ko(hint)}에서 본 것 같긴 한데, 확인은 못 했어요. 거기 먼저 한번 봐 주세요.")
             return Answer("possible", msg, object=obj_name, location=hint.location_ko or hint.location_label,
                           seen_at=self._local_iso(hint.detected_at), confidence=round(hint.confidence, 3),
-                          confirmed=False, suggestion=suggestion)
+                          confirmed=False, suggestion=suggestion, spoken=said)
         if hint:
             msg = (prefix + f"I couldn't confirm where your {w['name']} {w['be']} from the camera records. "
                    + suggestion)
+            said = (sp_intro + f"Honestly, I'm not sure where {w['pron'] if fresh else 'your ' + w['name']} {w['be']}. "
+                    f"I might have spotted "
+                    f"{it} {hint.location_label}, {self._ago(hint.detected_at, now)}, but I couldn't confirm it. "
+                    f"Maybe check there first?")
             return Answer("possible", msg, object=obj_name, location=hint.location_label,
                           seen_at=self._local_iso(hint.detected_at), confidence=round(hint.confidence, 3),
-                          confirmed=False, suggestion=suggestion)
+                          confirmed=False, suggestion=suggestion, spoken=said)
 
         # ---- 4. SAFE FAILURE ----
         if ko:
@@ -573,7 +712,10 @@ class SearchEngine:
                         break
                 if seen_recs:
                     msg += " 제가 본 것: " + self._listing_ko(seen_recs, now, when=True) + "."
-            return Answer("not_found", msg, object=obj_name)
+                return Answer("not_found", msg, object=obj_name)
+            said = (("" if fresh else sp_intro) + f"죄송해요, 카메라 기록에서 {K.josa(kn, '을를')} 못 찾았어요. "
+                    f"가방이나 서랍 안, 아니면 카메라 밖에 있을 수도 있어요.")
+            return Answer("not_found", msg, object=obj_name, spoken=said)
         msg = (prefix + f"I couldn't find your {w['name']} in the available camera records. "
                f"{w['Pron']} may be inside a bag, drawer or cupboard, under something, or outside the "
                f"camera's view, so there isn't enough camera evidence to say where {w['pron']} {w['be']}.")
@@ -587,30 +729,23 @@ class SearchEngine:
                     break
             if others:
                 msg += " I have seen: " + "; ".join(others) + "."
-        return Answer("not_found", msg, object=obj_name)
+            return Answer("not_found", msg, object=obj_name)
+        said = (("" if fresh else sp_intro) + SP.pick(f"Sorry, I couldn't find your {w['name']} in anything the camera has seen. ",
+                                   f"I'm sorry, I haven't spotted your {w['name']} on the camera. ")
+                + f"{w['Pron']} might be in a bag or a drawer, or just out of the camera's view.")
+        return Answer("not_found", msg, object=obj_name, spoken=said)
 
     @staticmethod
-    def _ident(r: DetectionRecord) -> tuple:
-        """(name, main colour) — how one item is told apart from another of its kind."""
-        colour = next((CANON.get(x, x) for x in reversed(words(r.color or r.appearance))
-                       if CANON.get(x, x) in COLOURS - {"dark", "light"}), None)
-        return r.object, colour or r.appearance
-
-    def _each_item(self, key, thr: float, dev: str | None, most: int = 4) -> list[DetectionRecord]:
-        """The latest confirmed sighting of each different item of this kind, newest first.
-        Items are told apart by name and main colour ("white water bottle", "blue glass
-        bottle"); sightings with no colour or description are not counted separately."""
-        out: dict[tuple, DetectionRecord] = {}
-        for r in self.db.history(key, dev):
-            if r.confidence < thr:
-                continue
-            ident = self._ident(r)
-            if ident[1] is None or ident in out:
-                continue
-            out[ident] = r
-            if len(out) == most:
-                break
-        return list(out.values())
+    def _telling_apart(recs: list[DetectionRecord]) -> tuple[str, str]:
+        """What differs between these same-kind items: colour, shape or size (for the "which one?" hint)."""
+        def kinds(attr: str) -> list:
+            return [CANON.get((getattr(r, attr) or "").lower(), (getattr(r, attr) or "").lower()) or None
+                    for r in recs]
+        for attr, en, ko in (("color", "colour", "색으로"), ("shape", "shape", "모양으로"), ("size", "size", "크기로")):
+            vals = kinds(attr)
+            if all(vals) and len(set(vals)) == len(vals):
+                return en, ko
+        return "colour, shape or size", "색이나 모양, 크기로"
 
     def current_window(self, frame) -> int:
         """How old the latest photo may be and still count as the "current view".

@@ -24,6 +24,33 @@ gemini:
   max_distance_m: 3               # look carefully for items up to about this many metres away
   timeout_seconds: 30
   max_objects: 40                 # most objects kept from one photo
+  # Naming guidance added to the detection prompt: how to tell look-alike objects apart.
+  # Add a line whenever the camera keeps calling one thing by the wrong name.
+  name_hints:
+    - "A small, slim cylinder or bullet-shaped tube with a cap or twist-up bullet, in any colour, that
+      is about the size of a finger is a makeup item: name it \"lipstick\" (a rounded stick of balm is
+      \"lip balm\"; a tube with a squeeze applicator is \"lip gloss\"). Do NOT call it a bottle,
+      container, jar or marker."
+    - "Use \"bottle\" only for a drink or liquid container with a neck or pump, usually bigger than a hand."
+    - "Do not use the vague names \"container\", \"object\" or \"item\": pick the specific everyday name."
+    - "Makeup: a tube with a brush wand is \"mascara\"; a pencil-shaped makeup stick is \"eyeliner\" or
+      \"eyebrow pencil\" (not a pen); a flat round or square case with a mirror and powder is \"makeup
+      compact\"; a small pot or tube of skin product is \"hand cream\", \"lotion\" or \"cream\"."
+    - "A small case with a lid that holds wireless earbuds is the earphones' charging case (category
+      earphones), not a \"box\" or \"container\"."
+    - "A slim rectangular battery with a port or cable is a \"power bank\" (category charger), not a phone.
+      A phone has a screen on one side; a remote control has rows of buttons and no screen."
+    - "Flat screen with no keyboard = \"tablet\"; screen attached to a keyboard = \"laptop\"; paper pages
+      with a cover = \"book\" (printed) or \"notebook\" (blank or handwritten)."
+    - "A thin cable with connector ends and no earpieces is a charging cable (category charger); a cable
+      ending in earpieces is wired earphones."
+    - "Tell apart: pen (writes), marker or highlighter (thick tip, coloured cap), pencil (wood or plastic,
+      no cap), and eraser, ruler, scissors, stapler, tape: use these exact names."
+    - "Name a bag by its kind: \"backpack\" (two straps), \"tote bag\" (open top, two handles),
+      \"shoulder bag\", \"makeup pouch\" or \"pouch\" (small zip case), \"paper bag\", \"plastic bag\"."
+    - "For clothes use the plain item: \"jacket\", \"hoodie\", \"shirt\", \"scarf\", \"hat\", \"socks\", \"towel\"."
+    - "If you cannot tell two similar names apart, use the more general everyday name (\"bottle\", \"bag\",
+      \"cream\") and describe the colour and shape in appearance, instead of inventing a specific one."
 
 # Hybrid RAG fallback. Normal "where is my X?" questions are answered instantly by rules (no AI,
 # free). Questions the rules can't handle — vague names ("the thing I drink from"), questions about
@@ -31,7 +58,7 @@ gemini:
 # Gemini from THIS camera's records only (Retrieval-Augmented Generation). If Gemini fails, the
 # rule answer is used. About $0.002-0.005 per RAG answer.
 rag:
-  enabled: true
+  enabled: true                   # or set WIIA_RAG_ENABLED=false in .env: answers then use ONLY the camera's detection words
   model: ""                       # empty = the same model as gemini.model
   lookback_days: 7                # records older than this are not searched
   max_records: 20                 # most matching records given to Gemini (fewer = faster)
@@ -39,6 +66,39 @@ rag:
   timeout_seconds: 15
   thinking_level: "minimal"       # minimal = fastest answers (was "low"); falls back to low if not accepted
   max_output_tokens: 400          # answers are 1-4 sentences
+
+# Voice. Answers are read aloud with a natural human voice (Gemini TTS) and questions can be
+# spoken. Browsers with their own speech recognition (Chrome, Edge, Safari) turn speech into
+# text themselves; others (e.g. Firefox) send a short recording that Gemini writes down.
+# If Gemini TTS is unavailable the page falls back to the browser's own (more robotic) voice.
+# Cost: Gemini TTS bills audio output tokens, roughly $0.001-0.003 for one spoken answer.
+voice:
+  tts_enabled: true               # or WIIA_TTS_ENABLED=false in .env
+  tts_model: "gemini-3.8-flash-tts"   # gemini-3.8-flash-lite-tts = cheaper and faster
+  voices:                         # the choices on the page: label -> Gemini voice (first = default).
+    Female: Kore                  # Other Gemini voices to try: Aoede, Leda (female) · Charon, Fenrir (male)
+    Male: Puck
+  voice_en: "Kore"                # default voice for English answers
+  voice_ko: "Kore"                # default voice for Korean answers (the same voices speak Korean)
+  style: "warm, calm and friendly, like a helpful friend at home; natural everyday pace"
+  max_chars: 700                  # longer answers are cut at a sentence end before speaking
+  timeout_seconds: 20
+  transcribe_enabled: true        # speech -> text on the server for browsers that can't do it
+  transcribe_model: ""            # empty = the same model as gemini.model
+  transcribe_max_seconds: 20
+  # Talk mode = a live spoken conversation (like a voice assistant app): Gemini Live listens and speaks in
+  # real time, you can interrupt it, and it looks things up only through this app's camera records.
+  live_enabled: true              # or WIIA_LIVE_ENABLED=false in .env (Talk mode then uses the simpler voice loop)
+  live_model: "gemini-3.8-live"
+  live_max_minutes: 10            # one conversation at most this long
+  live_idle_seconds: 60           # ends by itself after this long with nobody speaking
+  live_max_sessions: 4            # conversations at the same time on this server (cost guard)
+  # Talk mode replies: Gemini turns the camera answer into a short, natural spoken reply (like a voice
+  # assistant), using only the answer's facts. If it fails or drops the uncertainty, the rule-based
+  # spoken text is used instead. About $0.0002 per reply. WIIA_REPLY_ENABLED=false turns it off.
+  reply_enabled: true
+  reply_model: ""                 # empty = the same model as gemini.model (a "flash-lite" model is faster)
+  reply_timeout_seconds: 8
 
 # Each camera phone is its own room with separate records.
 devices:
@@ -117,6 +177,30 @@ same_items:
   tote bag: [canvas bag, canvas tote, cloth tote, tote]
   water bottle: [drink bottle, drinking bottle, plastic bottle, reusable bottle]
   cup: [mug, coffee cup, coffee mug]
+  lipstick: [lip stick, lip tube, liptube, lipstick tube, lip color, lip colour, lip tint, lip crayon, lip product]
+  laptop: [laptop computer, notebook computer, macbook, chromebook]
+  mouse: [computer mouse, wireless mouse, pc mouse]
+  keyboard: [computer keyboard, wireless keyboard]
+  watch: [wristwatch, wrist watch, smartwatch, smart watch]
+  backpack: [rucksack, school bag, book bag, bag pack]
+  umbrella: [folding umbrella, brolly]
+  jacket: [coat, windbreaker, outerwear]
+  towel: [hand towel, bath towel, face towel]
+  tissue: [tissues, tissue box, tissue pack, facial tissue, tissue paper]
+  hand sanitizer: [sanitizer, sanitiser, hand sanitiser, sanitizer bottle]
+  perfume: [perfume bottle, fragrance, cologne, eau de toilette]
+  hairbrush: [hair brush, paddle brush]
+  makeup pouch: [cosmetic pouch, makeup bag, cosmetic bag, make up pouch, toiletry pouch]
+  makeup compact: [compact, powder compact, cushion compact, compact mirror, pocket mirror]
+  thermos: [tumbler, flask, vacuum flask, insulated bottle, thermos bottle, thermal bottle]
+  power strip: [extension cord, multi plug, multiplug, surge protector, power extension, extension socket]
+  game controller: [gamepad, controller, joystick]
+  scissors: [scissor, pair of scissors]
+  tape: [tape roll, scotch tape, adhesive tape, masking tape]
+  eraser: [rubber eraser, rubber]
+  highlighter: [highlighter pen, highlight pen]
+  book: [textbook, paperback, hardcover, novel]
+  slippers: [slipper, house slippers, indoor slippers]
   keys: [key, car keys, car key, house keys, house key, key ring]
   notebook: [notepad, note book]
   tablet: [ipad]
@@ -135,3 +219,38 @@ zones:
     polygon: [[0.50, 0.45], [0.98, 0.45], [0.98, 0.98], [0.50, 0.98]]
 
 fallback_location: "in the room, outside the marked areas"
+
+# Places (surfaces and spots) and the words for each, English and Korean. Used to answer
+# "what's on the desk?" and to notice when a question names a place the camera never recorded.
+# The first word of a record's place phrase that is listed here is that record's place:
+# "on the table next to the laptop" -> table. Add words your camera / your family use.
+places:
+  desk: [work desk, study desk, computer desk, writing desk, workstation, 책상, 데스크, 공부상]
+  table: [dining table, coffee table, side table, kitchen table, folding table, tea table, 테이블, 탁자, 식탁,
+          좌탁, 밥상, 사이드테이블, 사이드 테이블]
+  bedside table: [nightstand, night stand, night table, bedside, bedside cabinet, 협탁, 침대 옆 탁자, 침대 옆 테이블]
+  counter: [countertop, kitchen counter, worktop, 조리대, 카운터]
+  dresser: [chest of drawers, vanity, dressing table, 서랍장, 화장대]
+  bed: [mattress, 침대, 매트리스]
+  sofa: [couch, settee, 소파, 쇼파]
+  chair: [stool, armchair, office chair, 의자, 스툴]
+  shelf: [shelves, bookshelf, bookcase, book shelf, wall shelf, rack, 선반, 책장, 진열대, 책꽂이]
+  cabinet: [cupboard, wardrobe, closet, locker, 수납장, 찬장, 옷장, 캐비닛, 사물함]
+  drawer: [drawers, 서랍]
+  floor: [ground, rug, carpet, mat, 바닥, 마룻바닥, 러그, 카펫, 매트]
+  windowsill: [window sill, window ledge, window, 창틀, 창가, 창문]
+  bag: [backpack, tote bag, handbag, 가방, 백팩, 에코백]
+  box: [storage box, basket, bin, 상자, 박스, 바구니]
+
+# Places people easily mix up. When a question names a place from one line that the camera has
+# never recorded, the app asks which recorded place from the same line was meant
+# ("I haven't seen a desk. Did you mean the table?") instead of answering about the wrong one.
+# The answer is remembered for that room, so it asks only once.
+confusable_places:
+  - [desk, table, bedside table, counter, dresser]
+  - [bed, sofa]
+  - [sofa, chair]
+  - [shelf, cabinet, dresser, windowsill]
+  - [drawer, cabinet, dresser, box]
+  - [floor, bed]
+  - [bag, box]

@@ -138,3 +138,8 @@ def test_old_database_is_upgraded(tmp_path):
     assert db.latest_frame().interval_s == 900
     dev, _, _ = db.create_device("new camera")
     assert db.latest_frame(dev.id) is None           # old records never appear under a camera
+
+
+def test_camera_client_download(settings, monkeypatch):
+    r = client(settings, monkeypatch).get("/download/camera_client.py")
+    assert r.status_code == 200 and "def run_patrol" in r.text and "_hide_passwords_in_library_messages" in r.text

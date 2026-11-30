@@ -11,6 +11,7 @@ RUN pip install -r requirements.txt
 
 COPY app ./app
 COPY tools ./tools
+COPY capture/camera_client.py ./capture/camera_client.py
 COPY config.yaml .
 
 EXPOSE 8000

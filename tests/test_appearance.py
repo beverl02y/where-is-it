@@ -58,7 +58,7 @@ def test_history_lists_both_and_filters(engine, db):
     db.add_frame(NOW - timedelta(hours=2), [SILVER, BLACK])
     db.add_frame(NOW - timedelta(seconds=10), [])                     # now neither is visible
     a = engine.ask("Where is my laptop?", now=NOW)
-    assert a.status == "last_seen" and "2 different laptops" in a.message
+    assert a.status == "last_seen" and "2 laptops were last seen" in a.message      # both in that one photo
     a = engine.ask("Where is my small laptop?", now=NOW)
     assert a.status == "last_seen" and "small black laptop was last seen on the bed" in a.message
 

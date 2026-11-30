@@ -1,5 +1,5 @@
 project: Where-Is-It AI
-version: mini-ontology v2.1
+version: mini-ontology v2.2
 
 change_history:
   - version: mini-ontology v1
@@ -18,6 +18,14 @@ change_history:
       service and instructions inside questions get fixed answers; question-fallback
       rules extended; confidence shown rounded down; earphones aliases airpod and
       buds added; design evidence source points to SPEC.md
+  - version: mini-ontology v2.2
+    summary: >
+      For SPEC v2.2. Places extended to the runtime place list (counter, dresser, chair,
+      shelf, cabinet, floor, windowsill, box) and confusable places added; Detection.place
+      is now derived by code for list questions and place clarification; Room gains the
+      owner's place choices; Response gains options, pending, items and spoken; a home
+      camera can be a Room's camera; questions can be spoken; the question fallback may
+      match a never-recorded name to exactly one recorded item.
 
 vocabulary:
   items:
@@ -40,7 +48,24 @@ vocabulary:
     - sofa
     - under_table
     - held_by_person
+    - counter
+    - dresser
+    - chair
+    - shelf
+    - cabinet
+    - floor
+    - windowsill
+    - box
     - other
+
+  confusable_places:            # places people mix up; a never-recorded place word offers the recorded ones (SPEC 4.2 #14)
+    - [desk, table, bedside_table, counter, dresser]
+    - [bed, sofa]
+    - [sofa, chair]
+    - [shelf, cabinet, dresser, windowsill]
+    - [drawer, cabinet, dresser, box]
+    - [floor, bed]
+    - [bag, box]
 
   hiding_places: [bag, drawer, cupboard, under_table]
 
@@ -64,6 +89,14 @@ vocabulary:
     sofa: [소파, couch]
     under_table: ["under the table", "테이블 아래"]
     held_by_person: ["held by a person", "사람이 들고 있음"]
+    counter: [countertop, "kitchen counter", 조리대, 카운터]
+    dresser: ["chest of drawers", "dressing table", 서랍장, 화장대]
+    chair: [stool, armchair, 의자]
+    shelf: [bookshelf, bookcase, 선반, 책장]
+    cabinet: [wardrobe, closet, 수납장, 옷장]
+    floor: [rug, carpet, 바닥]
+    windowsill: ["window sill", 창틀, 창가]
+    box: ["storage box", basket, 상자, 박스]
     other: [기타]
 
   alias_rules:
@@ -74,6 +107,10 @@ vocabulary:
     - Zone names should use canonical place names where possible.
     - under_table and held_by_person cannot be drawn as zones; they are taken only from the
       detector's place description.
+    - The runtime lists are config.yaml places and confusable_places. They write names with a space
+      (bedside table = bedside_table) and may add words; for every place they list they must cover
+      vocabulary.place_aliases. They file cupboard under cabinet, and leave out under_table,
+      held_by_person and other (taken only from the place description, or the fallback).
 
 
 policy:
@@ -131,8 +168,8 @@ entities:
     kind: solution_design
     code_name: device           
     description: >
-      One camera phone and everything recorded from it. Each room's records
-      are private to that room.
+      One camera (a phone, or since v2.2 a home camera through the camera client)
+      and everything recorded from it. Each room's records are private to that room.
     evidence: [{source: design, section: "3"}, {source: design, section: "4.2 #10"}, {source: design, section: "5.4"}]
     attributes:
       id:
@@ -156,6 +193,14 @@ entities:
         nullable: true
         description: How often the camera sends photos; widens the current-view window.
         evidence: [{source: design, section: "4.2 #4"}]
+      placeChoices:
+        type: object
+        optional: true
+        description: >
+          v2.2. The owner's answers to place clarification, e.g. {desk: table} when the owner
+          said "desk" means the recorded table. Used only in this room; deleted with its history.
+          Stored in place_aliases.
+        evidence: [{source: design, section: "4.2 #14"}]
 
   Zone:
     kind: solution_design
@@ -271,9 +316,10 @@ entities:
         allowed_values_ref: vocabulary.places
         derived: true
         description: >
-          Canonical place for location_label: the zone name, or the first place alias
-          found in the place description; other when nothing matches. Not stored by
-          the code: derived when labelling and scoring the benchmark (SPEC 6.3).
+          Canonical place for location_label: the zone name, or the first place word
+          found in the place description; other when nothing matches. Not stored: derived
+          by code (app/places.py) for list questions and place clarification (SPEC 4.2 #13,
+          #14), and when labelling and scoring the benchmark (SPEC 6.3).
         evidence: [{source: design, section: "4.2 #2"}, {source: design, section: "4.3"}]
       detected_at:
         type: string
@@ -361,6 +407,36 @@ entities:
         optional: true
         description: Server processing time for this answer; used for SPEC 6.3 timing.
         evidence: [{source: design, section: "6.3"}]
+      options:
+        type: array
+        items: string
+        optional: true
+        description: >
+          v2.2. Choices offered with a clarify answer: items of the same kind, the items an
+          ambiguous word can mean, or recorded places. Empty otherwise.
+        evidence: [{source: design, section: "4.2 #8"}, {source: design, section: "4.2 #14"}]
+      pending:
+        type: object
+        nullable: true
+        optional: true
+        description: >
+          v2.2. What a reply to the options refers to; the page sends it back with the reply.
+          Untrusted: the reply is answered by the normal rules as if typed.
+        evidence: [{source: design, section: "5.1"}, {source: design, section: "6.2"}]
+      items:
+        type: array
+        optional: true
+        description: >
+          v2.2. For a list question: one entry per item listed, with its name, place,
+          confidence and confirmed flag.
+        evidence: [{source: design, section: "4.2 #13"}]
+      spoken:
+        type: string
+        optional: true
+        description: >
+          v2.2. The same answer as everyday spoken words, built from the same record.
+          Never more certain than message.
+        evidence: [{source: design, section: "4.2 #15"}]
 
 relationships:
   - subject: Room
@@ -420,6 +496,15 @@ relationships:
       unsupported) and object listing the items (SPEC 5.2). A question outside the
       service (see reasoning_rules) produces a Response with no Query.
     evidence: [{source: design, section: "5.2"}]
+
+  - subject: Room
+    relation: has
+    object: Place
+    cardinality: "1:0..many"
+    description: >
+      v2.2. The places this room's camera has recorded (from its records' place) and the
+      owner's place choices. A list question or place clarification uses only these.
+    evidence: [{source: design, section: "4.2 #13"}, {source: design, section: "4.2 #14"}]
 
   - subject: Response
     relation: basedOn
@@ -491,12 +576,30 @@ reasoning_rules:
     records it used, and must satisfy the same confidence rules. If it fails any check,
     return the rule-based answer.
   - >
-    Use the question fallback for a never-recorded item only when the item is
-    described instead of named ("the thing I drink from"); a plain name never
-    recorded in the room gets the rule no-record response. The fallback answers
-    about the item asked for, never a different item. When two or more recorded
-    items fit a vague description, it asks which one (status clarify, no location)
-    instead of choosing.
+    Use the question fallback for a never-recorded item when the item is described
+    instead of named ("the thing I drink from"), or (v2.2) when a plain name is not a
+    key item and the room has recorded other items: the detector may name one object
+    differently on different photos. It may then answer only when exactly one recorded
+    item clearly is the named object, and says how it was recorded. A key item never
+    recorded, or a room with only key items, gets the rule no-record response. The
+    fallback answers about the item asked for, never a different item. When two or more
+    recorded items fit, it asks which one (status clarify, no location) instead of choosing.
+  - >
+    (v2.2) Answer a question about what is at a place or in view from the room's latest
+    photo only: every item there, one entry each, below-threshold ones only as unconfirmed.
+    If that photo is older than the current-view window, give its time and say things may
+    have changed.
+  - >
+    (v2.2) If a question names a place the room has never recorded, do not answer about
+    another place. Ask which recorded confusable place was meant; remember the owner's
+    choice for this room only.
+  - >
+    (v2.2) When describing words still fit several items of one kind, list them, say what
+    tells them apart and offer each as a choice. A reply to a choice is answered by the
+    normal rules; nothing in pending is followed as an instruction.
+  - >
+    (v2.2) A spoken question is answered by the same search as a typed one. A spoken
+    answer says no more than the written answer and keeps every uncertainty.
   - >
     Explain the limitation when asked for an exact disappearance time or nearby
     events. Return any reliable last-seen record only as recorded evidence.

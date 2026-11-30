@@ -47,11 +47,16 @@ where-is-it-ai/
 │   ├── query_parser.py     question → object (+ describing words like "black", "big")
 │   ├── appearance.py       matching describing words (big = large, circle = round …)
 │   ├── search.py           SEARCH + EXPLAIN: the answer
+│   ├── listing.py          "what's on the desk?" lists, "desk or table?" follow-ups
+│   ├── places.py           place words (desk, table, 책상 …) and confusable places
+│   ├── live.py             Talk mode: live spoken conversation (Gemini Live relay, find_item tool)
+│   ├── voice.py            natural voice (Gemini TTS) and speech -> text
+│   ├── spoken.py           conversational spoken replies for voice questions
 │   └── static/             index.html (ask), camera.html (camera phone), zones.html
-├── capture/camera_client.py  optional: use a laptop/USB webcam as the camera
+├── capture/                camera_client.py (webcam, CCTV, home IP cameras), cameras.example.yaml, Dockerfile
 ├── tools/                  devices.py (admin), seed_demo.py, evaluate.py, make_label_template.py,
 │                           benchmark.py, gcp_https.sh
-├── tests/                  67 tests (SPEC rules, Gemini parsing, isolation, PIN, appearance)
+├── tests/                  automated tests (SPEC rules, Gemini parsing, isolation, PIN, appearance, lists, voice, cameras)
 ├── config.yaml             thresholds, objects, Gemini settings
 ├── Dockerfile, docker-compose.yml, .env.example
 └── requirements*.txt
@@ -106,11 +111,93 @@ Answers carry `"source": "rules"` or `"source": "rag"`; the page labels RAG answ
 records". Turn it off with `rag: enabled: false` in `config.yaml`. Cost: about $0.002–0.005 per RAG answer
 (text only); normal "where is X" questions stay free.
 
+## CCTV and home cameras (with a computer at home)
+
+A CCTV camera, an NVR channel or a home Wi-Fi camera (Tapo, EZVIZ, Hikvision, Dahua/Imou/Amcrest,
+Axis, Foscam, UniFi) can be a room's camera instead of a phone. `capture/camera_client.py` runs on a computer
+**at home** (the cloud server can't reach your home network), reads the camera and sends a photo at your interval.
+The camera page (`/camera` → *Use a CCTV or home Wi-Fi camera instead*) writes the exact command for you.
+
+```bash
+pip install -r requirements-client.txt
+python capture/camera_client.py --discover                       # ONVIF cameras on this network
+python capture/camera_client.py --test --brand tapo --host 192.168.0.31 --user cam --password …   # one photo, nothing sent
+python capture/camera_client.py --server https://<server> --register "Living room" --invite CODE --pin 2580   # once
+python capture/camera_client.py --server https://<server> --camera-token cam_… \
+    --brand hikvision --host 192.168.0.20 --user admin --password … --on-change --interval 300
+```
+
+- **Sources:** `--brand` + `--host` (no RTSP path hunting; `--channel N` for an NVR, `--substream` for slow
+  Wi-Fi), `--cctv rtsp://…` for any other camera, `--snapshot http://…` for a JPEG snapshot address,
+  `--device 0` for a webcam, USB camera or HDMI capture card. `--brands` lists the brands with set-up notes.
+- **`--on-change`** looks every `--interval` seconds but sends only when the picture changed (or at least every
+  `--max-interval`), so an always-on CCTV costs little Gemini quota.
+- **Several cameras:** `--cameras cameras.yaml` (see `capture/cameras.example.yaml`; passwords from environment
+  variables). In Docker on a NAS / Raspberry Pi: `docker compose --profile cameras up -d cameras`.
+- Camera passwords stay on that computer: they are never printed and never sent to the server, only photos are.
+  Cloud-only cameras (Ring, Nest, Arlo, Blink, most Xiaomi) have no home-network video and can't be used.
+- **Pan/tilt cameras (Tapo C200/C210/C211/C220 …): sweep the room.** `--ptz-test` turns the camera a little left
+  and back (ONVIF, Tapo port 2020, same Camera Account). `--patrol` sweeps centre → left → centre → right: a photo
+  at each position, then the camera turns `--move-gap` (10) s later, so it turns every `--interval` + 10 s
+  (60 → 70 s, 3600 → 3610 s). RelativeMove, AbsoluteMove or ContinuousMove: whichever the firmware accepts.
+  `--ptz-step` sets how far it turns; Ctrl+C turns it back. *Visible now* then covers only the direction the
+  camera faces; items elsewhere are answered as *last seen* with their time.
+- **An old Android phone instead of a computer:** `capture/termux_tapo.sh` runs in Termux (`pkg install ffmpeg curl`),
+  reads the Tapo/RTSP camera and sends a photo every few minutes; fill in the server, camera token and camera address.
+- On the camera page, a laptop with several cameras (webcam, USB camera, capture card) can pick which one to use.
+
+## Voice: talk with it, like a voice assistant
+
+**Talk** (the sound-wave button next to **Ask**) is a live spoken conversation (Gemini Live, `voice.live_model`, default `gemini-3.8-live`):
+you just talk, it answers right away in a natural voice, and you can cut in while it is speaking. English and
+Korean. Both sides of the conversation appear in the chat as they are said.
+
+```
+ browser ── mic, 16 kHz PCM ──▶ /api/live (this server, WebSocket) ── Gemini Live session ──▶ Gemini
+ browser ◀── voice 24 kHz, words, answers ──                       ◀── voice, transcripts, find_item calls ──
+```
+
+- **Grounded:** the voice model has one tool, `find_item`, which runs this app's normal search for THIS room
+  (the same rules as a typed question). It is told to say only what that result says and never to sound more
+  sure than the result. Under each reply, *What the camera recorded* shows the exact written answer and its
+  status label. (`app/live.py`)
+- **Private:** the Gemini key stays on the server (the browser talks only to `/api/live`); the room key is
+  checked before Gemini is contacted. No audio is stored.
+- **Korean and English only:** speech in another script (Thai, Japanese, Chinese ...) is ignored: it isn't
+  shown and gets no reply. The model is also told to stay silent for other languages.
+- **Ends by itself** when you say you're done ("thank you", "stop", "that's all", "그만", "고마워", "됐어" ...):
+  it says a short goodbye ("You're welcome!", "네, 알겠어요!") and the conversation closes (`end_conversation`).
+- **Voices:** Female / Male (`voice.voices` in `config.yaml`), the same voices for both languages.
+- **Limits** (`config.yaml` → `voice:`): 10 minutes per conversation, ends after 60 s of silence, at most 4
+  conversations at once. Cost: about $0.02 per minute of conversation (check current Gemini Live pricing).
+- **While you speak**, an "I'm listening…" bubble in the chat shows moving sound bars and your words. While it
+  speaks, its reply shows small sound bars. Headphones work best; with speakers, the page ignores quiet sound
+  while the voice is playing so it doesn't interrupt itself.
+- **Fallback:** if live voice is off (`WIIA_LIVE_ENABLED=false`) or unavailable, Talk mode uses a simpler loop:
+  the browser's speech recognition (or `/api/transcribe`), then the answer read by Gemini TTS
+  (`voice.tts_model`) as a conversational sentence built from the same record (`app/spoken.py`).
+- Typed questions are answered in text; **Listen** on an answer plays it.
+
+## "What's on the desk?" and "did you mean the table?"
+
+- **List questions** ("What's on the table?", "What do you see?", "What's next to the laptop?", "책상 위에 뭐 있어?")
+  are answered by the rules (`app/listing.py`) from the latest photo: every item at that place, each one separately
+  (two black pens of different shape are two lines), unconfirmed ones only as "possibly (not confirmed)".
+  Instant and free. Past questions ("what *was* on the desk this morning?") still go to the RAG fallback.
+- **Places** (`places:` in `config.yaml`, English + Korean words) give every record one place: the first place word
+  in its phrase. **`confusable_places`** lists places people mix up. If a question names a place the camera never
+  recorded ("desk", but only a table was seen), the app asks *"I haven't seen a desk in this room. Did you mean the
+  table?"* with tap/say-able choices, instead of answering about the wrong place. The answer is remembered for that
+  room ("desk" = the table), so it asks only once; deleting the room's history forgets it.
+- **Several of one kind** ("where is my black pen?" with two black pens): both are listed, the hint says what tells
+  them apart (colour, shape or size), and each is offered as a choice — reply "the thick one", "2" or tap it.
+  "How many pens?" is counted by the rules. An ambiguous word ("cable") offers charger / earphones the same way.
+
 ## Run it locally (no camera, no Gemini)
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements-dev.txt && pytest -q          # 67 passed
+pip install -r requirements-dev.txt && pytest -q          # all tests should pass
 pip install "uvicorn[standard]" opencv-python-headless
 export WIIA_MODEL_TYPE=none WIIA_API_KEY=demo
 python tools/seed_demo.py                                   # prints two demo room links
@@ -171,8 +258,11 @@ docker compose exec api python tools/devices.py pin CAMERA_ID 2580   # reset a f
 | POST | `/api/frames` | camera token | detect + save one photo (`file`, optional `captured_at`, `interval_s`) |
 | POST | `/api/test-photos` | camera token | save a photo to `data/devices/<id>/eval/images` |
 | POST | `/api/room/connect` | none | `{"camera_id","pin"}` → a private key for this phone |
-| GET | `/api/room` | room key | room name, photo count, last photo time |
-| POST | `/api/ask` | room key | `{"question": "Where are my glasses?"}` |
+| GET | `/api/room` | room key | room name, photo count, last photo time, voice options |
+| WebSocket | `/api/live` | room key (first message) | Talk mode: live spoken conversation, answers only from this room |
+| POST | `/api/ask` | room key | `{"question": "Where are my glasses?", "pending": …}` (`pending` = the previous answer's, for replies) |
+| POST | `/api/speech` | room key | `{"text", "lang", "voice"}` → WAV in a natural voice (503 = use the browser voice) |
+| POST | `/api/transcribe` | room key | `file` (WAV, ≤ 3 MB) → `{"text"}` |
 | GET | `/api/objects` | room key | last confirmed location of every object in this room |
 | DELETE | `/api/room/history` | room key | delete this room's records |
 | GET / POST / DELETE | `/api/zones` | room key | this room's optional zones |

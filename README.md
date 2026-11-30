@@ -42,6 +42,10 @@ When you need an item, you often don't remember where you last put it, so you se
 - **Private rooms:** each camera phone is its own room. Only phones that know that camera's **ID + PIN** can see its records
 - Descriptive questions: "Where is my **black** laptop?", "my **big** one"
 - AI answers from records (RAG): "What was on my desk this morning?", "Where do I usually leave my keys?"
+- **What's on a place:** "What's on the desk?", "What do you see?", "책상 위에 뭐 있어?" lists every item there
+- **"Did you mean…?":** if you name a place the camera never saw ("table", but it only saw a desk), it asks which place you meant instead of guessing; if two items match ("my black pen" with two black pens), you pick one
+- **Voice:** **Talk** to it like a voice assistant (English or Korean), or press **Listen** to hear an answer
+- **Home cameras:** a CCTV or home Wi-Fi camera can be the room's camera instead of a phone, through a small program on a computer at home (section 7.3)
 - One-tap question buttons for the 7 key items, optional named zones, and deleting your own history
 
 ---
@@ -62,7 +66,8 @@ When you need an item, you often don't remember where you last put it, so you se
 - **Devices:** two devices are recommended
   - **Camera device:** a phone, a tablet (or a laptop with a webcam) that stays in the room
   - **Asking device:** your own phone or a laptop
-- **HTTPS is required** for the camera page (browsers only allow the camera on HTTPS pages).
+- **HTTPS is required** for the camera page and for voice (browsers only allow the camera and microphone on HTTPS pages).
+- **Voice:** Chrome, Edge or Safari, with microphone permission. Headphones work best.
 
 ### 2.3 What you need
 
@@ -84,7 +89,7 @@ Everything runs on our live server. There is nothing to install.
    - **Room name:** e.g. `Lae's room`
    - **Invite code:** `5117`
    - **PIN:** 4–6 digits you choose, e.g. `2580`
-3. Press **Set up**. The page shows your **Camera ID** (e.g. `4bff35aa`). You need it to connect the asking device.
+3. Tick the box to agree to camera monitoring, then press **Set up camera**. The page shows your **Camera ID** (e.g. `4bff35aa`). You need it to connect the asking device.
 
 ### Step 2. Start the camera 
 1. Choose the interval. Use **every 10 s (live demo)** to try it now. (15 min is the lowest-cost option for everyday use. You can also choose 20 s, 1 min, 5 min or 10 min.)
@@ -95,8 +100,8 @@ Everything runs on our live server. There is nothing to install.
 
 ### Step 3. Connect your own phone as an asking device 
 1. On your own phone or laptop, open `https://34-56-40-29.sslip.io`.
-2. Under **Connect your room first**, enter the **Camera ID** and **PIN** → **Connect**.
-   (Or copy the **room link** from the camera page and open it.)
+2. Under **Connect your room**, enter the **Camera ID** and **PIN** → **Connect**.
+   (Or open **Have a room link instead?** and paste the **room link** from the camera page.)
 
 ### Step 4. Ask a question
 Type in the **Ask where-is-it** box and press **Ask** (or tap one of the item buttons below it). Example inputs:
@@ -109,6 +114,8 @@ Type in the **Ask where-is-it** box and press **Ask** (or tap one of the item bu
 | `Where is my cable?` | Ambiguous word → asks you to clarify | **Please clarify**: "charger or earphones?"; no place is guessed | AC-02 |
 | `Where is my umbrella?` | Item never seen → safe "not found" | **Not found**, with no place, time or confidence | AC-06 |
 | `What was on my desk this morning?` | AI answer from records (RAG) | Marked "AI answer from camera records"; only places the camera recorded; never 100% | AC-02, AC-06 |
+| `What's on the desk?` | List of what is at a place | Every item on the desk in the latest photo, each with its confidence; weak ones only as "possibly (not confirmed)" | AC-15 |
+| A place the camera never saw, e.g. `What's on the sofa?` | Asks instead of guessing | "I haven't seen a sofa in this room…" with choices of places it did see; tap one, and it remembers your choice for this room | AC-16 |
 
 ### Step 5. Test "last seen"
 1. Move your glasses out of the camera's view (e.g. into a drawer).
@@ -120,6 +127,12 @@ Type in the **Ask where-is-it** box and press **Ask** (or tap one of the item bu
 2. Open `https://34-56-40-29.sslip.io/zones` → **Load latest camera photo**.
 3. Click the corners of an area, type a name such as `on my desk` → **Finish zone** → **Save zones to server**.
 4. From the next photo on, answers use your zone names.
+
+### Step 7 (optional). Talk instead of typing
+1. Press the **Talk** button (sound waves) next to **Ask** and allow the microphone.
+2. Say `Where are my glasses?` (or `안경 어디 있어?`). It answers out loud right away, and you can interrupt it.
+3. Under each spoken reply, the written answer and its label show exactly what the camera recorded (AC-17).
+4. Say `thank you` or `그만` to end. To hear a typed answer instead, press **Listen** under it.
 
 ---
 
@@ -142,13 +155,13 @@ Answers written by the AI from your records are marked **"AI answer from camera 
 ### 4.2 How to check the result
 - **Compare with the real room:** the location in the answer should match where the item actually is (or was).
 - **Quick buttons:** tap an item button (glasses, wallet, …) under the Ask box to check each of the 7 key items in one tap.
-- **Storage tab:** shows the number of photos stored and the time of the last photo, which tells you whether the camera is sending.
+- **Settings → Storage:** shows the number of photos stored and the time of the last photo, which tells you whether the camera is sending.
 - **Privacy check (optional, needs two camera devices):** set up a second camera as another room with different items in view. Ask `Where are my glasses?` in each room (**Rooms → Switch**). Each room answers only from its own camera.
 
 ### 4.3 Trying again with different inputs
 - **Different items:** move items around and wait for the next photo, then ask again.
 - **Different questions:** try the examples in step 4, or your own wording ("Where did I leave my AirPods?", "충전기 어디 있어?").
-- **Start fresh:** **Storage → Delete this room's history** (tap twice) removes all records; the camera keeps working.
+- **Start fresh:** **Settings → Delete this room's history** removes all records and the places you chose with "Did you mean…?"; the camera keeps working.
 - **Another room:** **Rooms → Add a room** with a different camera ID + PIN, then **Switch**.
 
 ---
@@ -167,20 +180,23 @@ Answers written by the AI from your records are marked **"AI answer from camera 
 ### 5.3 Special environment
 - **No GPU needed.** Object detection runs on Google's Gemini API, so the server is a small cloud VM.
 - The camera phone must stay **plugged in, with the page open and the screen on**.
+- A **home CCTV / Wi-Fi camera** needs a computer at home (or an old Android phone) on the same network to run the camera program; see section 7.3.
 
 ### 5.4 Limitations and known issues
 
 | Item | Details / workaround |
 |---|---|
 | No accounts | There is no email sign-up or login. Each room is reached with its camera ID + PIN (an earlier draft planned email accounts). |
-| Out of scope | Voice questions, tracking across rooms, native apps, more than one camera per room, shared rooms |
+| Out of scope | Tracking across rooms, native apps, more than one camera per room, shared rooms, spoken languages other than English and Korean |
+| Voice | Needs HTTPS, a microphone and Chrome, Edge or Safari. Speech in other languages gets no reply. A conversation ends after 60 s of silence or 10 minutes. No audio is stored. |
+| Home cameras | Only cameras with home-network video (RTSP or snapshot; e.g. Tapo, Hikvision, Dahua). Cloud-only cameras (Ring, Nest, Arlo, Blink) can't be used. A turning camera's "Visible now" covers only the direction it faces. |
 | Hidden items | Items inside a bag or drawer, under something, or outside the view can't be seen → "Not found" or "Last seen". |
 | Gemini errors | If Gemini fails (quota, network), that photo is **not saved**, so it's never read as "nothing there". The camera page shows the reason and tries again with the next photo. |
 | "Visible now" changes | "Visible now" only counts the latest photos (2 min by default; longer with longer intervals). If the camera stops, answers switch to "Last seen". |
 | Server address changes | The `sslip.io` address changes if the VM restarts. Phones must reconnect with the new address. We keep the VM running during the review period. |
 | No camera on `http://` | The camera page only works over HTTPS. Always use the `https://` addresses in 2.1. |
 | Limits | Up to 20 cameras per server. Records are deleted automatically after 30 days. Photos are analysed and discarded (not stored). |
-| Cost | Normal questions are free (rule-based). AI (RAG) answers cost about $0.002–0.005 each. |
+| Cost | Normal questions are free (rule-based). AI (RAG) answers cost about $0.002–0.005 each; a spoken answer about $0.001–0.003; a Talk conversation about $0.02 per minute. |
 
 ---
 
@@ -190,7 +206,7 @@ Answers written by the AI from your records are marked **"AI answer from camera 
 - If the address or the run steps change, this guide is updated right away. Check the **Last updated** date below.
 - Questions or problems: `sywlae01@ajou.ac.kr`.
 
-*Last updated: `2026.11.16`*
+*Last updated: `2026.12.01`*
 
 ---
 
@@ -205,6 +221,7 @@ Answers written by the AI from your records are marked **"AI answer from camera 
 git clone https://github.com/beverl02y/where-is-it.git && cd where-is-it
 python3.11 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt -r requirements-dev.txt
+pip install -r requirements-client.txt     # only for the camera program (webcam, CCTV, home camera)
 ```
 
 ### 7.3 Run
@@ -217,12 +234,23 @@ uvicorn app.main:create_app --factory --port 8080
 ```
 Open one printed room link (http://localhost:8080/#room=…) and ask `Where are my glasses?`.
 
-**Real server:** copy `.env.example` to `.env` and set `WIIA_API_KEY`, `GEMINI_API_KEY`, `WIIA_INVITE_CODE`; then `docker compose up -d --build`. Full steps: `docs/SETUP.md`.
+**Real server:** copy `.env.example` to `.env` and set `WIIA_API_KEY`, `GEMINI_API_KEY`, `WIIA_INVITE_CODE`; then `docker compose up -d --build`. Full steps: `docs/SETUP.md`. Voice needs `GEMINI_API_KEY`; `WIIA_LIVE_ENABLED=false`, `WIIA_TTS_ENABLED=false` and `WIIA_RAG_ENABLED=false` in `.env` turn off live Talk, natural voice and the question fallback.
+
+**Home CCTV / Wi-Fi camera** (on a computer at home, on the same network as the camera):
+```bash
+python capture/camera_client.py --discover                       # find ONVIF cameras on this network
+python capture/camera_client.py --brands                         # supported brands and set-up notes
+python capture/camera_client.py --test --brand tapo --host 192.168.0.31 --user cam --password …   # one photo, nothing sent
+python capture/camera_client.py --server https://<server> --register "Living room" --invite CODE --pin 2580   # once
+python capture/camera_client.py --server https://<server> --camera-token cam_… \
+    --brand hikvision --host 192.168.0.20 --user admin --password … --on-change --interval 300
+```
+`--cctv rtsp://…` or `--snapshot http://…` for other cameras, `--patrol` for pan-tilt cameras, `--cameras capture/cameras.yaml` for several cameras (see `capture/cameras.example.yaml`), or in Docker: `docker compose --profile cameras up -d cameras`. `capture/termux_tapo.sh` does the same on an old Android phone (Termux). Never commit `capture/cameras.yaml` or `capture/.env`.
 
 ### 7.4 Test
 | Command | What it checks |
 |---|---|
-| `pytest -q` | All automated tests: search and answers, Korean, parser, question fallback, room isolation, keys and PIN, plus the retrieval golden test (`tests/test_search_golden.py` with `tests/harness/golden_cases.yaml`) |
+| `pytest -q` | All automated tests (158): search and answers, Korean, parser, question fallback, room isolation, keys and PIN, list questions and places, same-kind choices, voice and Talk mode (no real model calls), camera client, plus the retrieval golden test (`tests/test_search_golden.py` with `tests/harness/golden_cases.yaml`) |
 | `python evals/run_parse_prompt.py` | The Gemini parser prompt (prompt_version 3) on 23 questions; needs `GEMINI_API_KEY`; writes `prompt_test_log.md` |
 | `python evals/run_golden.py` | The golden cases in `tests/harness/golden_cases.yaml` through pytest; saves `evals/results/golden-<run_id>.json` and a line in `evals/results/history_golden.csv` |
 | `python evals/run_evals.py --change "baseline"` | The 43 eval cases in `evals/evalset.jsonl` with the code graders, offline (no key); saves `evals/results/<run_id>.json` and a line in `evals/results/history.csv` |
@@ -246,6 +274,10 @@ The latest demo photo counts as the current view for 2 minutes after `seed_demo.
 | A | `Where is my cable?` | **Please clarify**: "your charger or your earphones?"; no place guessed | AC-02 |
 | A | `안경 어디 있어?` | The same result as `Where are my glasses?`, written in Korean (the demo records only English place phrases; real camera records also hold Korean place names) | AC-13 |
 | A | `Where are my phone and wallet?` | Both items answered in one answer: phone visible now, wallet last seen | AC-02, AC-03, AC-05 |
+| A | `What's on the desk?` | **Visible now** list: the phone (next to the laptop, 94%) | AC-15 |
+| A | `What's on the table?` | **Please clarify**: "I haven't seen a table in this room… the desk or the bedside table?" with choices | AC-16 |
+| A | reply `the desk` (after the previous one) | "Got it — in this room I'll take “table” to mean the desk", then the desk list; asking again doesn't ask again | AC-16 |
+| A | `How many phones?` | "Just one", then the phone's answer | AC-02 |
 | B | `Where are my glasses?` | **Visible now** on the shelf above the desk (89%) — Room B's own record, never Room A's | AC-09 |
 
 ### 7.6 Where each file is
@@ -253,8 +285,8 @@ Where this repository differs from the course's standard structure (`00_README.m
 
 | Standard location | In this repository | Note |
 |---|---|---|
-| `src/<package>/` (application code) | `app/` (server), `capture/` (camera client) | Moves to `src/whereisit/` after the peer-review week. |
-| `src/<package>/tools/` (lecture 6 tools) | — | The model is given no tools (`docs/ARCHITECTURE.md` §3). The root `tools/` holds operations and measurement scripts (`devices.py`, `seed_demo.py`, `evaluate.py`, `benchmark.py`, `make_label_template.py`, `gcp_https.sh`). |
+| `src/<package>/` (application code) | `app/` (server), `capture/` (camera program: `camera_client.py`, `cameras.example.yaml`, `termux_tapo.sh`, its `Dockerfile`) | |
+| `src/<package>/tools/` (lecture 6 tools) | `app/live.py` (`find_item`) | Only the Talk-mode voice model has tools: `find_item` (runs this room's normal search), `end_conversation` and `ignore_speech`. The root `tools/` holds operations and measurement scripts (`devices.py`, `seed_demo.py`, `evaluate.py`, `benchmark.py`, `make_label_template.py`, `gcp_https.sh`). |
 | `src/<package>/prompts/parse_query.md` | `src/whereisit/prompts/parse_query.md` | English prompt, prompt_version 3. The earlier Korean prompt (prompt_version 2) is in the Git history. |
 | `src/<package>/schemas/<class>.schema.json` | `src/whereisit/schemas/query.schema.json` | |
 | `docs/PROBLEM.md` | `docs/Problem.md` | |
@@ -302,6 +334,10 @@ Also in this repository: `config.yaml` (runtime settings, read by the server), `
 - **방별 개인 기록:** 카메라 휴대폰 한 대가 하나의 방이며, 그 카메라의 **ID + PIN**을 아는 휴대폰만 기록을 볼 수 있음
 - 생김새로 질문: "**검은색** 노트북 어디 있어?", "**큰** 거"
 - 기록 기반 AI 답변(RAG): "오늘 아침 책상 위에 뭐 있었어?", "열쇠 보통 어디 둬?"
+- **장소에 있는 물건 목록:** "책상 위에 뭐 있어?", "What do you see?"라고 물으면 그곳의 물건을 모두 알려 줌
+- **"혹시 …를 말씀하신 건가요?":** 카메라가 본 적 없는 장소(예: 책상만 봤는데 "테이블")를 말하면 추측하지 않고 어느 장소인지 되묻고, 같은 물건이 여러 개면(검은 펜 2개) 하나를 고르게 함
+- **음성:** 음성 비서처럼 **대화(Talk)** 하거나(한국어·영어), **듣기(Listen)** 로 답변을 소리로 들을 수 있음
+- **집 카메라:** 휴대폰 대신 CCTV나 집 Wi-Fi 카메라를 방 카메라로 쓸 수 있음 (집 컴퓨터에서 작은 프로그램 실행, 7절)
 - 7가지 물건 바로 질문 버튼, 위치 이름 직접 지정(선택), 내 기록 삭제
 
 ---
@@ -322,7 +358,8 @@ Also in this repository: `config.yaml` (runtime settings, read by the server), `
 - **기기:** 2대 권장
   - **카메라 기기:** 방에 고정해 둘 휴대폰, 태블릿 (또는 웹캠이 있는 노트북)
   - **질문 기기:** 내 휴대폰이나 노트북
-- 카메라 페이지는 **HTTPS에서만** 동작합니다 (브라우저 보안 정책).
+- 카메라 페이지와 음성 기능은 **HTTPS에서만** 동작합니다 (브라우저 보안 정책).
+- **음성:** Chrome, Edge 또는 Safari에서 마이크 권한을 허용해야 합니다. 이어폰을 쓰면 가장 잘 동작합니다.
 
 ### 2.3 준비물
 
@@ -344,7 +381,7 @@ Also in this repository: `config.yaml` (runtime settings, read by the server), `
    - **방 이름:** 예) `Lae's room`
    - **초대 코드:** `5117`
    - **PIN:** 직접 정한 숫자 4–6자리, 예) `2580`
-3. **Set up**을 누르면 **카메라 ID**(예: `4bff35aa`)가 표시됩니다. 질문 기기를 연결할 때 필요합니다.
+3. 카메라 모니터링 동의 칸을 체크하고 **Set up camera**를 누르면 **카메라 ID**(예: `4bff35aa`)가 표시됩니다. 질문 기기를 연결할 때 필요합니다.
 
 ### 2단계. 카메라 시작
 1. 촬영 간격을 고릅니다. 바로 체험하려면 **every 10 s (live demo)** 를 선택합니다. (평소에는 비용이 가장 적은 15분 간격을 권장합니다. 20초, 1분, 5분, 10분 간격도 선택할 수 있습니다.)
@@ -355,8 +392,8 @@ Also in this repository: `config.yaml` (runtime settings, read by the server), `
 
 ### 3단계. 내 휴대폰을 질문 기기로 연결
 1. 내 휴대폰이나 노트북에서 `https://34-56-40-29.sslip.io/`를 엽니다.
-2. **Connect your room first** 아래에 **카메라 ID**와 **PIN**을 입력하고 **Connect**를 누릅니다.
-   (카메라 페이지의 **방 링크(room link)** 를 복사해 열어도 됩니다.)
+2. **Connect your room** 아래에 **카메라 ID**와 **PIN**을 입력하고 **Connect**를 누릅니다.
+   (**Have a room link instead?** 를 열고 카메라 페이지의 **방 링크(room link)** 를 붙여 넣어도 됩니다.)
 
 ### 4단계. 질문하기
 **Ask where-is-it** 입력창에 질문을 쓰고 **Ask**를 누릅니다 (아래 물건 버튼을 눌러도 됩니다). 예시 입력:
@@ -369,6 +406,8 @@ Also in this repository: `config.yaml` (runtime settings, read by the server), `
 | `Where is my cable?` | 뜻이 여러 개인 단어 → 다시 질문 | **다시 알려 주세요**: "충전기인가요, 이어폰인가요?" 장소를 추측하지 않음 | AC-02 |
 | `우산 어디 있어?` | 한 번도 본 적 없는 물건 → 안전하게 "찾지 못함" | **찾지 못함**, 장소·시각·신뢰도 없음 | AC-06 |
 | `오늘 아침 책상 위에 뭐 있었어?` | 기록 기반 AI 답변 (RAG) | "카메라 기록 기반 AI 답변" 표시, 카메라가 기록한 장소만, 100% 표시 없음 | AC-02, AC-06 |
+| `책상 위에 뭐 있어?` | 장소에 있는 물건 목록 | 최신 사진에서 책상 위에 있는 물건 전부와 각각의 신뢰도, 약한 탐지는 "가능성(확인되지 않음)"으로만 | AC-15 |
+| 카메라가 본 적 없는 장소, 예: `소파 위에 뭐 있어?` | 추측하지 않고 되묻기 | "카메라 기록에는 소파가 없어요…"와 카메라가 본 장소 선택지. 하나를 누르면 이 방에서는 그 선택을 기억 | AC-16 |
 
 ### 5단계. "마지막으로 본 곳" 확인
 1. 안경을 카메라가 보지 못하는 곳(예: 서랍)으로 옮깁니다.
@@ -380,6 +419,12 @@ Also in this repository: `config.yaml` (runtime settings, read by the server), `
 2. `https://34-56-40-29.sslip.io/zones` → **Load latest camera photo**
 3. 영역의 꼭짓점을 클릭하고 `내 책상 위` 같은 이름을 입력 → **Finish zone** → **Save zones to server**
 4. 다음 사진부터 답변에 내가 지은 위치 이름이 사용됩니다.
+
+### 7단계 (선택). 말로 물어보기
+1. **Ask** 옆의 **대화(Talk)** 버튼(소리 물결 모양)을 누르고 마이크를 허용합니다.
+2. `안경 어디 있어?`(또는 `Where are my glasses?`)라고 말하면 바로 소리로 답하고, 말하는 도중에 끼어들 수도 있습니다.
+3. 소리로 답할 때마다 아래에 글로 된 답변과 라벨이 표시되어 카메라가 실제로 기록한 내용을 확인할 수 있습니다 (AC-17).
+4. `그만`이나 `고마워`라고 말하면 끝납니다. 입력한 질문의 답변을 듣고 싶으면 답변 아래 **듣기(Listen)** 를 누릅니다.
 
 ---
 
@@ -402,13 +447,13 @@ Also in this repository: `config.yaml` (runtime settings, read by the server), `
 ### 4.2 결과 확인 방법
 - **실제 방과 비교:** 답변의 위치가 물건이 실제로 있는(또는 있었던) 곳과 같은지 확인합니다.
 - **바로 질문 버튼:** 입력창 아래 물건 버튼(glasses, wallet …)을 눌러 7가지 물건을 하나씩 바로 확인할 수 있습니다.
-- **Storage 탭:** 저장된 사진 수와 마지막 사진 시간을 보여 줍니다. 카메라가 사진을 보내고 있는지 여기서 확인합니다.
+- **Settings → Storage:** 저장된 사진 수와 마지막 사진 시간을 보여 줍니다. 카메라가 사진을 보내고 있는지 여기서 확인합니다.
 - **개인 기록 분리 확인 (선택, 카메라 기기 2대 필요):** 두 번째 카메라를 다른 방으로 설정하고 다른 물건을 비춥니다. 각 방에서 `안경 어디 있어?`를 물으면(**Rooms → Switch**) 각 방은 자기 카메라 기록만으로 답합니다.
 
 ### 4.3 다른 입력으로 다시 실행하기
 - **다른 물건:** 물건 위치를 바꾸고 다음 사진이 찍힌 뒤 다시 질문합니다.
 - **다른 질문:** 4단계 예시나 자유로운 표현으로 질문합니다 ("에어팟 어디 뒀지?", "Where's my charger?").
-- **처음부터 다시:** **Storage → Delete this room's history** (두 번 누르기)로 기록을 모두 지웁니다. 카메라는 계속 동작합니다.
+- **처음부터 다시:** **Settings → Delete this room's history**로 기록과 "혹시 …를 말씀하신 건가요?"에서 고른 장소를 모두 지웁니다. 카메라는 계속 동작합니다.
 - **다른 방:** **Rooms → Add a room**에서 다른 카메라 ID + PIN을 입력한 뒤 **Switch**를 누릅니다.
 
 ---
@@ -427,20 +472,23 @@ Also in this repository: `config.yaml` (runtime settings, read by the server), `
 ### 5.3 전문 지식 / 특수 환경
 - **GPU가 필요 없습니다.** 물건 탐지는 Google Gemini API에서 처리하므로 서버는 작은 클라우드 VM으로 충분합니다.
 - 카메라 휴대폰은 **충전기를 꽂고, 페이지를 열어 둔 채, 화면이 켜진 상태**를 유지해야 합니다.
+- **집 CCTV / Wi-Fi 카메라**를 쓰려면 같은 네트워크에 있는 집 컴퓨터(또는 안 쓰는 안드로이드 휴대폰)에서 카메라 프로그램을 실행해야 합니다 (7절).
 
 ### 5.4 제한 사항 / 알려진 오류
 
 | 항목 | 내용 / 해결 방법 |
 |---|---|
 | 계정 없음 | 이메일 회원가입·로그인은 없습니다. 각 방은 카메라 ID + PIN으로 접근합니다 (이전 초안에서는 이메일 계정을 계획했습니다). |
-| 범위 밖 기능 | 음성 질문, 여러 방에 걸친 추적, 네이티브 앱, 방 하나에 카메라 여러 대, 방 공유 |
+| 범위 밖 기능 | 여러 방에 걸친 추적, 네이티브 앱, 방 하나에 카메라 여러 대, 방 공유, 한국어·영어 외 언어의 음성 |
+| 음성 | HTTPS, 마이크, Chrome·Edge·Safari가 필요합니다. 다른 언어로 말하면 답하지 않습니다. 대화는 60초 동안 말이 없거나 10분이 지나면 끝납니다. 음성은 저장하지 않습니다. |
+| 집 카메라 | 집 네트워크로 영상을 받을 수 있는 카메라만 됩니다 (RTSP 또는 스냅샷; 예: Tapo, Hikvision, Dahua). 클라우드 전용 카메라(Ring, Nest, Arlo, Blink)는 쓸 수 없습니다. 회전하는 카메라의 "지금 보임"은 카메라가 향한 방향만 해당합니다. |
 | 가려진 물건 | 가방·서랍 속, 다른 물건 아래, 화면 밖에 있는 물건은 볼 수 없습니다 → "찾지 못함" 또는 "마지막으로 본 곳" |
 | Gemini 오류 | Gemini가 실패하면(사용량 한도, 네트워크) 그 사진은 **저장하지 않으므로** "아무것도 없음"으로 잘못 처리되지 않습니다. 카메라 페이지에 이유가 표시되고 다음 사진에서 다시 시도합니다. |
 | "지금 보임" 기준 | 최근 사진(기본 2분, 촬영 간격이 길면 더 길어짐)만 "지금"으로 봅니다. 카메라가 멈추면 "마지막으로 본 곳"으로 바뀝니다. |
 | 서버 주소 변경 | VM을 재시작하면 `sslip.io` 주소가 바뀌고, 휴대폰을 새 주소로 다시 연결해야 합니다. 리뷰 기간에는 VM을 계속 켜 둡니다. |
 | `http://`에서 카메라 불가 | 카메라 페이지는 HTTPS에서만 동작합니다. 항상 2.1의 `https://` 주소를 사용하세요. |
 | 사용 제한 | 서버당 카메라 최대 20대, 기록은 30일 후 자동 삭제, 사진은 분석 후 바로 버리며 저장하지 않음 |
-| 비용 | 일반 질문은 규칙 기반이라 무료, AI(RAG) 답변은 1회 약 $0.002–0.005 |
+| 비용 | 일반 질문은 규칙 기반이라 무료, AI(RAG) 답변은 1회 약 $0.002–0.005, 음성 답변 1회 약 $0.001–0.003, 음성 대화는 1분에 약 $0.02 |
 
 ---
 
@@ -450,18 +498,19 @@ Also in this repository: `config.yaml` (runtime settings, read by the server), `
 - 접속 주소나 실행 방법이 바뀌면 이 가이드를 바로 갱신합니다. 아래 **최종 수정일**을 확인하세요.
 - 문의 및 오류 제보: `sywlae01@ajou.ac.kr`
 
-*최종 수정일: `2026.11.16`*
+*최종 수정일: `2026.12.01`*
 
 ---
 
 ## 7. 개발자 안내: 실행, 테스트, 평가
 
 - **환경:** Python 3.11 (서버와 `pytest`; 7.4의 평가는 Python 3.9에서도 실행), 서버는 Docker. Gemini API 키는 실제 사진 인식과 질문 폴백에만 필요하며, 데모·테스트·오프라인 평가는 키 없이 실행됩니다.
-- **설치:** `git clone https://github.com/beverl02y/where-is-it.git && cd where-is-it` → `python3.11 -m venv .venv && source .venv/bin/activate` → `pip install -r requirements.txt -r requirements-dev.txt`
+- **설치:** `git clone https://github.com/beverl02y/where-is-it.git && cd where-is-it` → `python3.11 -m venv .venv && source .venv/bin/activate` → `pip install -r requirements.txt -r requirements-dev.txt` (카메라 프로그램은 `pip install -r requirements-client.txt` 추가)
 - **데모 실행 (카메라·Gemini 없이):** `pip install "uvicorn[standard]"` → `export WIIA_MODEL_TYPE=none WIIA_API_KEY=demo` → `python tools/seed_demo.py` (데모 방 링크 2개 출력) → `uvicorn app.main:create_app --factory --port 8080` → 출력된 링크를 열고 `안경 어디 있어?` 질문
-- **실제 서버:** `.env.example`을 `.env`로 복사해 `WIIA_API_KEY`, `GEMINI_API_KEY`, `WIIA_INVITE_CODE` 설정 → `docker compose up -d --build` (자세한 단계: `docs/SETUP.md`)
-- **테스트:** `pytest -q` (골든 테스트 `tests/test_search_golden.py` 포함)
+- **실제 서버:** `.env.example`을 `.env`로 복사해 `WIIA_API_KEY`, `GEMINI_API_KEY`, `WIIA_INVITE_CODE` 설정 → `docker compose up -d --build` (자세한 단계: `docs/SETUP.md`). 음성은 `GEMINI_API_KEY`가 필요하며, `.env`의 `WIIA_LIVE_ENABLED=false`, `WIIA_TTS_ENABLED=false`, `WIIA_RAG_ENABLED=false`로 실시간 대화, 자연스러운 음성, 질문 폴백을 끌 수 있습니다.
+- **집 CCTV / Wi-Fi 카메라:** 카메라와 같은 네트워크의 집 컴퓨터에서 `python capture/camera_client.py --discover`(카메라 찾기) → `--register "거실" --invite CODE --pin 2580`(한 번) → `--camera-token cam_… --brand tapo --host 192.168.0.31 --user … --password … --on-change --interval 300`. 명령 전체는 [English 7.3](#73-run)에 있습니다. 카메라 비밀번호는 그 컴퓨터에만 남고 서버로 보내지 않습니다.
+- **테스트:** `pytest -q` (테스트 158개: 목록 질문, 장소 확인, 같은 종류 물건 선택, 음성·대화 모드, 카메라 프로그램, 골든 테스트 `tests/test_search_golden.py` 포함)
 - **평가:** `python evals/run_golden.py` (골든 케이스), `python evals/run_evals.py --change "baseline"` (평가 케이스 43개, 키 불필요), `python evals/run_evals.py --judge` (LLM 판정 포함, `GEMINI_API_KEY` 필요), `python evals/run_judge.py labels` → `run` → `agree` (판정과 사람 라벨 비교). 지표와 목표는 `evals/EVAL_DESIGN.md`에 있습니다.
-- **데모 시나리오:** 데모를 실행한 뒤 방 A에서 `Where is my phone?`(지금 보임, AC-03), `Where are my glasses?`(마지막으로 본 곳, AC-04·05), `Where is my charger?`(가능성 — 확인되지 않음, AC-06), `Where is my cable?`(다시 알려 주세요, AC-02), `안경 어디 있어?`(한국어 답변, AC-13)를 질문하세요. 데모의 최신 사진은 `seed_demo.py` 실행 후 2분 동안만 현재 화면으로 인정됩니다.
+- **데모 시나리오:** 데모를 실행한 뒤 방 A에서 `Where is my phone?`(지금 보임, AC-03), `Where are my glasses?`(마지막으로 본 곳, AC-04·05), `Where is my charger?`(가능성 — 확인되지 않음, AC-06), `Where is my cable?`(다시 알려 주세요, AC-02), `안경 어디 있어?`(한국어 답변, AC-13), `책상 위에 뭐 있어?`(목록, AC-15), `What's on the table?`(장소 확인 질문, AC-16)을 질문하세요. 데모의 최신 사진은 `seed_demo.py` 실행 후 2분 동안만 현재 화면으로 인정됩니다.
 
 핵심 테스트 시나리오(입력, 기대 결과, 관련 AC)와 강의 표준 구조와 다른 파일 위치 표는 [English 7.5–7.6](#75-core-test-scenarios)에 있습니다.

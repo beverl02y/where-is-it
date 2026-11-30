@@ -19,9 +19,20 @@ from collections import defaultdict
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import Literal
 
-from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse
+from fastapi import (
+    Depends,
+    FastAPI,
+    File,
+    Form,
+    Header,
+    HTTPException,
+    Request,
+    UploadFile,
+    WebSocket,
+)
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
 from .appearance import item_name
@@ -30,17 +41,43 @@ from .db import Database, Device, check_pin, from_iso, to_iso
 from .detector import build_detector
 from .gemini_detector import DetectionUnavailable
 from .locate import describe
+from .live import LiveRelay
 from .search import SearchEngine
+from .voice import Voice, VoiceUnavailable
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("whereisit")
 
 STATIC = Path(__file__).parent / "static"
 MAX_UPLOAD_BYTES = 8 * 1024 * 1024
+MAX_AUDIO_BYTES = 3 * 1024 * 1024          # about 90 s of 16 kHz WAV; the page sends at most 20 s
+AUDIO_TYPES = {"audio/wav", "audio/x-wav", "audio/wave", "audio/mpeg", "audio/mp3", "audio/ogg", "audio/flac",
+               "audio/aac", "audio/aiff", "audio/webm", "audio/mp4"}
+
+
+class PendingIn(BaseModel):
+    """What a follow-up reply answers ("Did you mean the table?"). Sent back by the page exactly as the
+    previous answer gave it. It is untrusted like the question: it only chooses which question is asked
+    next, and that question is answered from THIS room's records with every normal check."""
+    kind: Literal["place", "pick"]
+    question: str = Field("", max_length=300)
+    asked: str = Field("", max_length=40)
+    word: str = Field("", max_length=40)
+    relation: str = Field("on", max_length=10)
+    options: list[str] = Field(default_factory=list, max_length=6)
+    queries: list[str] = Field(default_factory=list, max_length=6)
 
 
 class AskRequest(BaseModel):
     question: str = Field(..., min_length=1, max_length=300)
+    pending: PendingIn | None = None
+    by_voice: bool = False
+
+
+class SpeechRequest(BaseModel):
+    text: str = Field(..., min_length=1, max_length=2000)
+    lang: Literal["en", "ko"] = "en"
+    voice: str | None = Field(None, max_length=40)
 
 
 class ZoneIn(BaseModel):
@@ -99,6 +136,9 @@ def create_app(settings: Settings | None = None, detector=None) -> FastAPI:
         from .rag import RagAnswerer
         rag = RagAnswerer(settings, db)
     engine = SearchEngine(settings, db, rag=rag)
+    voice = Voice(settings)
+    live = LiveRelay(settings, db, engine)
+    voice_use: dict[str, list[float]] = defaultdict(list)     # room -> recent voice requests (rate limit)
     data_dir = Path(settings.db_path).parent
     state = {"detector": detector, "last_prune": 0.0}
     det_lock = threading.Lock()
@@ -222,33 +262,11 @@ def create_app(settings: Settings | None = None, detector=None) -> FastAPI:
         shutil.rmtree(device_dir(dev.id), ignore_errors=True)
         return {"removed": dev.id}
 
-    # ---------------- DETECT + SAVE (camera token) ----------------
-    @app.post("/api/frames")
-    def upload_frame(file: UploadFile = File(...),
-                     captured_at: str | None = Form(None),
-                     interval_s: int | None = Form(None),
-                     dev: Device = Depends(camera_device)):
-        t0 = time.perf_counter()
-        data = file.file.read(MAX_UPLOAD_BYTES + 1)
-        if len(data) > MAX_UPLOAD_BYTES:
-            raise HTTPException(413, "Image too large (max 8 MB)")
-        image = decode_image(data)
-
-        ts = datetime.now(timezone.utc)
-        if captured_at:
-            try:
-                ts = from_iso(captured_at)
-            except ValueError:
-                raise HTTPException(400, "captured_at must be ISO-8601")
-        if interval_s is not None and not (1 <= interval_s <= 24 * 3600):
-            interval_s = None
-
-        try:
-            dets = get_detector().detect(image)
-        except DetectionUnavailable as e:
-            # Don't save an empty frame: that would wrongly mean "nothing visible now".
-            log.warning("Detection unavailable: %s", e)
-            raise HTTPException(503, f"AI detection unavailable: {e}", headers={"Retry-After": "30"})
+    # ---------- DETECT + SAVE: one photo, from a phone or a camera client ----------
+    def save_photo(dev: Device, image, ts: datetime, interval_s: int | None) -> tuple[int, list[dict]]:
+        """Detect the items in one photo and save them for this room. Raises DetectionUnavailable
+        (the photo is then NOT saved, so a failure never looks like "nothing there")."""
+        dets = get_detector().detect(image)
         zones = device_zones(dev)
         rows = []
         for d in dets:
@@ -278,6 +296,36 @@ def create_app(settings: Settings | None = None, detector=None) -> FastAPI:
             removed = db.prune(datetime.now(timezone.utc) - timedelta(days=settings.retention_days))
             if removed:
                 log.info("Pruned %d old frames", removed)
+        return frame_id, rows
+
+    # ---------------- DETECT + SAVE (camera token) ----------------
+    @app.post("/api/frames")
+    def upload_frame(file: UploadFile = File(...),
+                     captured_at: str | None = Form(None),
+                     interval_s: int | None = Form(None),
+                     dev: Device = Depends(camera_device)):
+        t0 = time.perf_counter()
+        data = file.file.read(MAX_UPLOAD_BYTES + 1)
+        if len(data) > MAX_UPLOAD_BYTES:
+            raise HTTPException(413, "Image too large (max 8 MB)")
+        image = decode_image(data)
+
+        ts = datetime.now(timezone.utc)
+        if captured_at:
+            try:
+                ts = from_iso(captured_at)
+            except ValueError:
+                raise HTTPException(400, "captured_at must be ISO-8601")
+        if interval_s is not None and not (1 <= interval_s <= 24 * 3600):
+            interval_s = None
+
+        try:
+            result = save_photo(dev, image, ts, interval_s)
+        except DetectionUnavailable as e:
+            # Don't save an empty frame: that would wrongly mean "nothing visible now".
+            log.warning("Detection unavailable: %s", e)
+            raise HTTPException(503, f"AI detection unavailable: {e}", headers={"Retry-After": "30"})
+        frame_id, rows = result
 
         return {
             "frame_id": frame_id,
@@ -320,11 +368,57 @@ def create_app(settings: Settings | None = None, detector=None) -> FastAPI:
     # ---------------- SEARCH + EXPLAIN (room key) ----------------
     @app.get("/api/room")
     def room_info(dev: Device = Depends(room_device)):
-        return {"device": device_info(dev), "photos": db.frame_count(dev.id)}
+        return {"device": device_info(dev), "photos": db.frame_count(dev.id),
+                "voice": {"natural": voice.tts_ready, "transcribe": voice.transcribe_ready, "live": live.ready,
+                          "voices": [{"label": l, "name": n} for l, n in settings.tts_voice_labels]
+                          if (voice.tts_ready or live.ready) else []}}
 
     @app.post("/api/ask")
     def ask(req: AskRequest, dev: Device = Depends(room_device)):
-        return engine.ask(req.question, device_id=dev.id).to_dict()
+        pending = req.pending.model_dump() if req.pending else None
+        for o in (pending or {}).get("options", []) + (pending or {}).get("queries", []):
+            if len(o) > 200:
+                raise HTTPException(400, "pending option too long")
+        return engine.ask(req.question, device_id=dev.id, pending=pending).to_dict()
+
+    # ---------- voice (room key): natural speech and transcription ----------
+    def voice_quota(dev: Device) -> None:
+        """At most 120 voice requests per room in 10 minutes, so a leaked link can't use up the Gemini quota."""
+        use = [t for t in voice_use[dev.id] if time.time() - t < 600]
+        if len(use) >= 120:
+            raise HTTPException(429, "Too many voice requests. Try again in a few minutes.")
+        use.append(time.time())
+        voice_use[dev.id] = use
+
+    @app.post("/api/speech")
+    def speech(req: SpeechRequest, dev: Device = Depends(room_device)):
+        """An answer read aloud by a natural voice (WAV). 503 = use the browser's own voice instead."""
+        voice_quota(dev)
+        try:
+            audio = voice.speak(req.text, req.lang, req.voice)
+        except VoiceUnavailable as e:
+            raise HTTPException(503, f"Natural voice unavailable: {e}")
+        return Response(audio, media_type="audio/wav", headers={"Cache-Control": "private, max-age=3600"})
+
+    @app.websocket("/api/live")
+    async def live_talk(ws: WebSocket):
+        """Talk mode: a live spoken conversation (Gemini Live), answered only from this room's records."""
+        await live.handle(ws)
+
+    @app.post("/api/transcribe")
+    def transcribe(file: UploadFile = File(...), dev: Device = Depends(room_device)):
+        """Speech -> text for browsers without speech recognition. The audio is not stored."""
+        voice_quota(dev)
+        data = file.file.read(MAX_AUDIO_BYTES + 1)
+        if len(data) > MAX_AUDIO_BYTES:
+            raise HTTPException(413, "Recording too long")
+        mime = (file.content_type or "audio/wav").split(";")[0].strip().lower()
+        if mime not in AUDIO_TYPES:
+            raise HTTPException(415, f"Unsupported audio type {mime}")
+        try:
+            return {"text": voice.transcribe(data, mime)}
+        except VoiceUnavailable as e:
+            raise HTTPException(503, f"Speech recognition unavailable: {e}")
 
     @app.get("/api/objects")
     def objects(dev: Device = Depends(room_device)):
@@ -387,11 +481,21 @@ def create_app(settings: Settings | None = None, detector=None) -> FastAPI:
     def camera_page():
         return FileResponse(STATIC / "camera.html")
 
+    @app.get("/download/camera_client.py", include_in_schema=False)
+    async def download_camera_client():
+        """The laptop program for a CCTV / Wi-Fi camera (step 2 of the guide on the camera page)."""
+        path = Path(__file__).resolve().parents[1] / "capture" / "camera_client.py"
+        if not path.exists():
+            raise HTTPException(404, "camera_client.py is not on this server.")
+        return FileResponse(path, media_type="text/x-python", filename="camera_client.py")
+
     @app.get("/zones", include_in_schema=False)
     def zones_page():
         return FileResponse(STATIC / "zones.html")
 
     app.state.db = db
     app.state.engine = engine
+    app.state.voice = voice
+    app.state.live = live
     app.state.settings = settings
     return app

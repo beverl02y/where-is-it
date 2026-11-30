@@ -1,0 +1,40 @@
+# Several cameras from one computer at home (python capture/camera_client.py --cameras cameras.yaml).
+# Each camera is its own private room: register each one once with --register to get its camera_token.
+# Passwords can come from the environment: ${NAME} is replaced by that variable (keep them out of this file).
+server: https://where-is-it.example.com
+
+cameras:
+  - name: Living room CCTV            # a Hikvision camera or NVR channel 1
+    camera_token: cam_REPLACE_ME
+    brand: hikvision                  # tapo, hikvision, ezviz, dahua (imou/amcrest/lorex), axis, foscam, unifi
+    host: 192.168.0.20
+    user: admin
+    password: ${HIK_PASSWORD}
+    channel: 1
+    interval: 300                     # look every 5 minutes …
+    on_change: true                   # … but send only when something in the picture changed
+    max_interval: 3600                #     (and at least once an hour)
+
+  - name: Bedroom Tapo
+    camera_token: cam_REPLACE_ME_TOO
+    brand: tapo
+    host: 192.168.0.31
+    user: tapocam                     # the "Camera account" made in the Tapo app
+    password: ${TAPO_PASSWORD}
+    interval: 900
+
+  - name: Study (any RTSP camera)
+    camera_token: cam_ANOTHER
+    source: rtsp://user:${STUDY_CAM_PASSWORD}@192.168.0.40:554/stream1
+    interval: 600
+
+  - name: Kitchen (JPEG snapshot address)
+    camera_token: cam_ONE_MORE
+    snapshot: http://192.168.0.50/cgi-bin/snapshot.cgi?channel=1
+    user: admin
+    password: ${KITCHEN_PASSWORD}
+    interval: 900
+
+  # - name: Desk webcam
+  #   camera_token: cam_…
+  #   source: 0                       # USB webcam / HDMI capture card number
