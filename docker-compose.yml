@@ -8,7 +8,7 @@ services:
     env_file: .env                 # WIIA_API_KEY, GEMINI_API_KEY, WIIA_INVITE_CODE
     volumes:
       - ./data:/app/data           # database survives restarts/updates
-      - ./config.yaml:/app/config.yaml:ro
+      - ./config/config.yaml:/app/config/config.yaml:ro   # settings; edit this file, then restart
 
   # Optional camera bridge for CCTV / home IP cameras. Run it on a computer AT HOME (same network as
   # the cameras) — not on the cloud server, which can't reach your home network:

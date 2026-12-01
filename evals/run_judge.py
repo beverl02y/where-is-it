@@ -29,7 +29,7 @@ Which criteria apply to a case
   - the case's own "judge_criteria" list, e.g. "judge_criteria": ["c1", "c3"], if present
   - otherwise CRITERIA_BY_CATEGORY below (PROPOSED: the team decides)
 
-This script does not change evalset.jsonl, the judge prompt, the targets or app/.
+This script does not change evalset.jsonl, the judge prompt, the targets or src/whereisit/.
 """
 from __future__ import annotations
 
@@ -145,7 +145,7 @@ def prompt_version() -> str:
 def model_name() -> str:
     if os.environ.get("WIIA_JUDGE_MODEL"):
         return os.environ["WIIA_JUDGE_MODEL"]
-    cfg = EVALS.parent / "config.yaml"
+    cfg = EVALS.parent / "config" / "config.yaml"
     if cfg.exists():
         m = re.search(r"^gemini:\s*\n(?:[ \t]+.*\n)*?[ \t]+model:\s*\"?([\w.\-]+)", cfg.read_text(encoding="utf-8"), re.M)
         if m:

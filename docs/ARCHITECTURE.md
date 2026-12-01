@@ -18,22 +18,22 @@ A question is typed or spoken (v2.2). A spoken question goes through the same se
 
 | File | Role | Source |
 |---|---|---|
-| `app/static/camera.html` | Camera phone: sends one photo every `interval_s` seconds with its camera token. | — |
+| `src/whereisit/static/camera.html` | Camera phone: sends one photo every `interval_s` seconds with its camera token. | — |
 | `capture/camera_client.py`, `capture/cameras.example.yaml`, `capture/Dockerfile`, `capture/termux_tapo.sh` | Camera program on a computer (or an old Android phone) at home: webcam, CCTV, NVR channel or home Wi-Fi camera by brand and address, RTSP or snapshot address; send only on change; pan-tilt patrol; several cameras from one file. Camera passwords stay on that computer. | v2.2 |
-| `app/gemini_detector.py` | DETECT: one Gemini call per photo (the whole photo plus four zoomed-in parts) → `Detection` candidates with category, name, place phrase, confidence, box, appearance and Korean names. The prompt includes the naming hints in `config.yaml` (`gemini.name_hints`). | Spike (2026-10-07) |
-| `app/locate.py`, `app/zones.py` | Turns a detection into `location_label`: the owner's zone, else Gemini's place phrase, else the position in the picture (SPEC §4.2 #2). | — |
-| `app/places.py` | A record's place (the first place word of its phrase, from `places` in `config.yaml`, English and Korean) and the places people mix up (`confusable_places`). | v2.2 |
-| `app/db.py` | SAVE: SQLite (`data/whereisit.db`); every read and write takes the Room id. Also the owner's place choices per Room ("desk" = the table). Retention clean-up after `retention_days`. | — |
-| `app/scope.py` | Questions outside the service (SPEC §4.2 #12), instructions inside questions, and splitting several joined items. | parser |
-| `app/query_parser.py`, `app/korean.py`, `app/appearance.py` | Question → `Query`: item aliases (longest first), Korean conversion, typing slips, describing words. Rule-based; the Gemini parser prompt (`src/whereisit/prompts/parse_query.md`, prompt_version 3) is deferred (SPEC §4.4). | Lecture 3 |
-| `app/search.py` | SEARCH + EXPLAIN: latest photo, then history, then possibility; same-kind items with choices; counting; replies to a choice (`pending`); combined answers; builds the `Response`. Verified by the retrieval golden cases (`tests/harness/golden_cases.yaml`). | Lecture 5 |
-| `app/listing.py` | List questions ("What's on the desk?") from the latest photo, and the "Did you mean the table?" question for a place never recorded. | v2.2 |
-| `app/rag.py` | Question fallback (RAG): retrieves this Room's matching records, asks Gemini, checks the answer in code. | — |
-| `app/spoken.py` | The spoken version of an answer (`spoken`): short, everyday words, built from the same record with no model call. | v2.2 |
-| `app/voice.py` | Natural voice (Gemini TTS, `/api/speech`) and speech to text (`/api/transcribe`). | v2.2 |
-| `app/live.py` | Talk mode: relays one Gemini Live conversation per open Talk mode; runs the voice model's tool calls (Section 3). | v2.2 |
-| `app/main.py`, `app/static/index.html`, `app/static/zones.html` | API and pages: keys and roles (SPEC §5.4), ask (typed or spoken), overview, zones, delete history, remove room. | — |
-| `config.yaml` | Runtime settings: thresholds, models, item aliases, ambiguous words, places, naming hints, voice. RAG values follow `config/rag.yaml`. | — |
+| `src/whereisit/gemini_detector.py` | DETECT: one Gemini call per photo (the whole photo plus four zoomed-in parts) → `Detection` candidates with category, name, place phrase, confidence, box, appearance and Korean names. The prompt includes the naming hints in `config/config.yaml` (`gemini.name_hints`). | Spike (2026-10-07) |
+| `src/whereisit/locate.py`, `src/whereisit/zones.py` | Turns a detection into `location_label`: the owner's zone, else Gemini's place phrase, else the position in the picture (SPEC §4.2 #2). | — |
+| `src/whereisit/places.py` | A record's place (the first place word of its phrase, from `places` in `config/config.yaml`, English and Korean) and the places people mix up (`confusable_places`). | v2.2 |
+| `src/whereisit/db.py` | SAVE: SQLite (`data/whereisit.db`); every read and write takes the Room id. Also the owner's place choices per Room ("desk" = the table). Retention clean-up after `retention_days`. | — |
+| `src/whereisit/scope.py` | Questions outside the service (SPEC §4.2 #12), instructions inside questions, and splitting several joined items. | parser |
+| `src/whereisit/query_parser.py`, `src/whereisit/korean.py`, `src/whereisit/appearance.py` | Question → `Query`: item aliases (longest first), Korean conversion, typing slips, describing words. Rule-based; the Gemini parser prompt (`src/whereisit/prompts/parse_query.md`, prompt_version 3) is deferred (SPEC §4.4). | Lecture 3 |
+| `src/whereisit/search.py` | SEARCH + EXPLAIN: latest photo, then history, then possibility; same-kind items with choices; counting; replies to a choice (`pending`); combined answers; builds the `Response`. Verified by the retrieval golden cases (`tests/harness/golden_cases.yaml`). | Lecture 5 |
+| `src/whereisit/listing.py` | List questions ("What's on the desk?") from the latest photo, and the "Did you mean the table?" question for a place never recorded. | v2.2 |
+| `src/whereisit/rag.py` | Question fallback (RAG): retrieves this Room's matching records, asks Gemini, checks the answer in code. | — |
+| `src/whereisit/spoken.py` | The spoken version of an answer (`spoken`): short, everyday words, built from the same record with no model call. | v2.2 |
+| `src/whereisit/voice.py` | Natural voice (Gemini TTS, `/api/speech`) and speech to text (`/api/transcribe`). | v2.2 |
+| `src/whereisit/live.py` | Talk mode: relays one Gemini Live conversation per open Talk mode; runs the voice model's tool calls (Section 3). | v2.2 |
+| `src/whereisit/main.py`, `src/whereisit/static/index.html`, `src/whereisit/static/zones.html` | API and pages: keys and roles (SPEC §5.4), ask (typed or spoken), overview, zones, delete history, remove room. | — |
+| `config/config.yaml` | Runtime settings: thresholds, models, item aliases, ambiguous words, places, naming hints, voice. RAG values follow `config/rag.yaml`. | — |
 
 **Orchestration:** a fixed workflow written as plain function calls (no framework). The only model-driven loop is the Talk-mode conversation, whose voice model can only read this Room's search results (Sections 3 and 5).
 

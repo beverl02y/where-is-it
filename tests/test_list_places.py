@@ -9,10 +9,10 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi.testclient import TestClient
 
-from app.db import Database
-from app.main import create_app
-from app.places import Places
-from app.search import SearchEngine
+from whereisit.db import Database
+from whereisit.main import create_app
+from whereisit.places import Places
+from whereisit.search import SearchEngine
 
 NOW = datetime(2026, 11, 23, 3, 0, tzinfo=timezone.utc)          # 12:00 in Seoul
 

@@ -1,5 +1,5 @@
-from app.config import Zone
-from app.locate import describe, grid_position
+from whereisit.config import Zone
+from whereisit.locate import describe, grid_position
 
 
 def test_gemini_phrase_is_used(settings):

@@ -2,11 +2,11 @@
 import json
 from datetime import datetime, timezone
 
-from app.appearance import item_name
-from app.db import Database
-from app.gemini_detector import parse_response
-from app.main import create_app
-from app.search import SearchEngine
+from whereisit.appearance import item_name
+from whereisit.db import Database
+from whereisit.gemini_detector import parse_response
+from whereisit.main import create_app
+from whereisit.search import SearchEngine
 from fastapi.testclient import TestClient
 
 

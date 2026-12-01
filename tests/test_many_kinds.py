@@ -3,9 +3,9 @@ Asking for the kind ("bottle") answers with every one of them."""
 import json
 from datetime import datetime, timedelta, timezone
 
-from app.db import Database
-from app.gemini_detector import parse_response
-from app.search import SearchEngine
+from whereisit.db import Database
+from whereisit.gemini_detector import parse_response
+from whereisit.search import SearchEngine
 
 WB = ("water bottle", "white water bottle", "white", "on the desk")
 BB = ("water bottle", "blue water bottle", "blue", "on the shelf")

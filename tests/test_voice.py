@@ -3,8 +3,8 @@ from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
 
-from app.main import create_app
-from app.voice import Voice, VoiceUnavailable, for_speech
+from whereisit.main import create_app
+from whereisit.voice import Voice, VoiceUnavailable, for_speech
 
 
 def audio_response(data: bytes, mime: str = "audio/L16;codec=pcm;rate=24000"):

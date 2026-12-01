@@ -107,7 +107,7 @@ vocabulary:
     - Zone names should use canonical place names where possible.
     - under_table and held_by_person cannot be drawn as zones; they are taken only from the
       detector's place description.
-    - The runtime lists are config.yaml places and confusable_places. They write names with a space
+    - The runtime lists are config/config.yaml places and confusable_places. They write names with a space
       (bedside table = bedside_table) and may add words; for every place they list they must cover
       vocabulary.place_aliases. They file cupboard under cabinet, and leave out under_table,
       held_by_person and other (taken only from the place description, or the fallback).
@@ -318,7 +318,7 @@ entities:
         description: >
           Canonical place for location_label: the zone name, or the first place word
           found in the place description; other when nothing matches. Not stored: derived
-          by code (app/places.py) for list questions and place clarification (SPEC 4.2 #13,
+          by code (src/whereisit/places.py) for list questions and place clarification (SPEC 4.2 #13,
           #14), and when labelling and scoring the benchmark (SPEC 6.3).
         evidence: [{source: design, section: "4.2 #2"}, {source: design, section: "4.3"}]
       detected_at:

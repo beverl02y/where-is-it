@@ -20,13 +20,13 @@ import sys
 import time
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 import cv2  # noqa: E402
 
-from app.config import load_settings  # noqa: E402
-from app.detector import build_detector  # noqa: E402
-from app.zones import assign_zone  # noqa: E402
+from whereisit.config import load_settings  # noqa: E402
+from whereisit.detector import build_detector  # noqa: E402
+from whereisit.zones import assign_zone  # noqa: E402
 
 TARGETS = {"accuracy": ("> 90%", lambda v: v > 0.90), "false_positive_rate": ("< 5%", lambda v: v < 0.05),
            "false_certainty_rate": ("< 2%", lambda v: v < 0.02),

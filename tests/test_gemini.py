@@ -7,9 +7,9 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
-from app.gemini_detector import (DetectionUnavailable, GeminiDetector, build_prompt,
+from whereisit.gemini_detector import (DetectionUnavailable, GeminiDetector, build_prompt,
                                  parse_response, response_schema)
-from app.main import create_app
+from whereisit.main import create_app
 from test_api import INVITE, register
 
 

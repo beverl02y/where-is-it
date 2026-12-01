@@ -1,7 +1,7 @@
 """Connecting a phone to a room with camera ID + PIN."""
 from test_api import INVITE, client, photo
 
-from app.detector import Detection
+from whereisit.detector import Detection
 
 
 class Fake:
@@ -96,7 +96,7 @@ def test_pin_format_and_removal(settings, monkeypatch):
 
 
 def test_pin_is_not_stored_in_plain_text(tmp_path):
-    from app.db import Database
+    from whereisit.db import Database
     db = Database(str(tmp_path / "w.db"))
     dev, _, _ = db.create_device("A", pin="2580")
     stored = db.pin_hash(dev.id)

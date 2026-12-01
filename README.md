@@ -230,7 +230,7 @@ pip install -r requirements-client.txt     # only for the camera program (webcam
 pip install "uvicorn[standard]"
 export WIIA_MODEL_TYPE=none WIIA_API_KEY=demo
 python tools/seed_demo.py                      # prints two demo room links
-uvicorn app.main:create_app --factory --port 8080
+uvicorn whereisit.main:create_app --factory --app-dir src --port 8080
 ```
 Open one printed room link (http://localhost:8080/#room=…) and ask `Where are my glasses?`.
 
@@ -281,14 +281,13 @@ The latest demo photo counts as the current view for 2 minutes after `seed_demo.
 | B | `Where are my glasses?` | **Visible now** on the shelf above the desk (89%) — Room B's own record, never Room A's | AC-09 |
 
 ### 7.6 Where each file is
-Where this repository differs from the course's standard structure (`00_README.md`):
+The repository follows the course's standard structure (`00_README.md`): the application is the Python package `whereisit` in `src/whereisit/`, next to its `prompts/` and `schemas/`, and the settings are in `config/` (`config.yaml`, `rag.yaml`). The server is started with `--app-dir src`; tests and scripts add `src/` to the import path themselves. Where it still differs:
 
 | Standard location | In this repository | Note |
 |---|---|---|
-| `src/<package>/` (application code) | `app/` (server), `capture/` (camera program: `camera_client.py`, `cameras.example.yaml`, `termux_tapo.sh`, its `Dockerfile`) | |
-| `src/<package>/tools/` (lecture 6 tools) | `app/live.py` (`find_item`) | Only the Talk-mode voice model has tools: `find_item` (runs this room's normal search), `end_conversation` and `ignore_speech`. The root `tools/` holds operations and measurement scripts (`devices.py`, `seed_demo.py`, `evaluate.py`, `benchmark.py`, `make_label_template.py`, `gcp_https.sh`). |
-| `src/<package>/prompts/parse_query.md` | `src/whereisit/prompts/parse_query.md` | English prompt, prompt_version 3. The earlier Korean prompt (prompt_version 2) is in the Git history. |
-| `src/<package>/schemas/<class>.schema.json` | `src/whereisit/schemas/query.schema.json` | |
+| `src/<package>/` (application code) | also `capture/` | The camera program (`camera_client.py`, `cameras.example.yaml`, `termux_tapo.sh`, its `Dockerfile`) runs on a computer at home, not on the server, so it is kept outside the server package. |
+| `src/<package>/tools/` (lecture 6 tools) | `src/whereisit/live.py` (`find_item`) | Only the Talk-mode voice model has tools: `find_item` (runs this room's normal search), `end_conversation` and `ignore_speech`. The root `tools/` holds operations and measurement scripts (`devices.py`, `seed_demo.py`, `evaluate.py`, `benchmark.py`, `make_label_template.py`, `gcp_https.sh`). |
+| `src/<package>/prompts/parse_query.md` | (same) | English prompt, prompt_version 3. The earlier Korean prompt (prompt_version 2) is in the Git history. |
 | `docs/PROBLEM.md` | `docs/Problem.md` | |
 | `docs/research/interviews.md` | `docs/research/interviews_en.md`, `interviews_kr.md`, `interview_answers.md` | |
 | `data/seed/` | — | Demo data is created by `tools/seed_demo.py`. |
@@ -296,7 +295,7 @@ Where this repository differs from the course's standard structure (`00_README.m
 | `docs/prompts/delegation_examples.md` | `docs/prompts/delegation_evals.md` | Delegation task for the eval runner. |
 | `evals/run_evals.py` | `evals/run_evals.py`, plus `evals/run_golden.py` and `evals/run_judge.py` | Golden-test runner and LLM-judge runner (7.4). |
 
-Also in this repository: `config.yaml` (runtime settings, read by the server), `config/rag.yaml` (question fallback design and values), `evals/run_parse_prompt.py` (parser prompt test), `docs/SETUP.md` (developer setup), `docs/ARCHITECTURE.md`, `CLAUDE.md`.
+Also in this repository: `config/config.yaml` (runtime settings, read by the server; `WIIA_CONFIG` can point elsewhere), `config/rag.yaml` (question fallback design and values), `evals/run_parse_prompt.py` (parser prompt test), `docs/SETUP.md` (developer setup), `docs/ARCHITECTURE.md`, `CLAUDE.md`.
 
 ---
 
@@ -506,7 +505,7 @@ Also in this repository: `config.yaml` (runtime settings, read by the server), `
 
 - **환경:** Python 3.11 (서버와 `pytest`; 7.4의 평가는 Python 3.9에서도 실행), 서버는 Docker. Gemini API 키는 실제 사진 인식과 질문 폴백에만 필요하며, 데모·테스트·오프라인 평가는 키 없이 실행됩니다.
 - **설치:** `git clone https://github.com/beverl02y/where-is-it.git && cd where-is-it` → `python3.11 -m venv .venv && source .venv/bin/activate` → `pip install -r requirements.txt -r requirements-dev.txt` (카메라 프로그램은 `pip install -r requirements-client.txt` 추가)
-- **데모 실행 (카메라·Gemini 없이):** `pip install "uvicorn[standard]"` → `export WIIA_MODEL_TYPE=none WIIA_API_KEY=demo` → `python tools/seed_demo.py` (데모 방 링크 2개 출력) → `uvicorn app.main:create_app --factory --port 8080` → 출력된 링크를 열고 `안경 어디 있어?` 질문
+- **데모 실행 (카메라·Gemini 없이):** `pip install "uvicorn[standard]"` → `export WIIA_MODEL_TYPE=none WIIA_API_KEY=demo` → `python tools/seed_demo.py` (데모 방 링크 2개 출력) → `uvicorn whereisit.main:create_app --factory --app-dir src --port 8080` → 출력된 링크를 열고 `안경 어디 있어?` 질문
 - **실제 서버:** `.env.example`을 `.env`로 복사해 `WIIA_API_KEY`, `GEMINI_API_KEY`, `WIIA_INVITE_CODE` 설정 → `docker compose up -d --build` (자세한 단계: `docs/SETUP.md`). 음성은 `GEMINI_API_KEY`가 필요하며, `.env`의 `WIIA_LIVE_ENABLED=false`, `WIIA_TTS_ENABLED=false`, `WIIA_RAG_ENABLED=false`로 실시간 대화, 자연스러운 음성, 질문 폴백을 끌 수 있습니다.
 - **집 CCTV / Wi-Fi 카메라:** 카메라와 같은 네트워크의 집 컴퓨터에서 `python capture/camera_client.py --discover`(카메라 찾기) → `--register "거실" --invite CODE --pin 2580`(한 번) → `--camera-token cam_… --brand tapo --host 192.168.0.31 --user … --password … --on-change --interval 300`. 명령 전체는 [English 7.3](#73-run)에 있습니다. 카메라 비밀번호는 그 컴퓨터에만 남고 서버로 보내지 않습니다.
 - **테스트:** `pytest -q` (테스트 158개: 목록 질문, 장소 확인, 같은 종류 물건 선택, 음성·대화 모드, 카메라 프로그램, 골든 테스트 `tests/test_search_golden.py` 포함)

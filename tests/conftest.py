@@ -4,16 +4,16 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "src"))
 
-from app.config import load_settings  # noqa: E402
-from app.db import Database  # noqa: E402
-from app.search import SearchEngine  # noqa: E402
+from whereisit.config import load_settings  # noqa: E402
+from whereisit.db import Database  # noqa: E402
+from whereisit.search import SearchEngine  # noqa: E402
 
 
 @pytest.fixture
 def settings(tmp_path):
-    s = load_settings(ROOT / "config.yaml")
+    s = load_settings(ROOT / "config" / "config.yaml")
     s.db_path = str(tmp_path / "test.db")
     s.model_type = "none"
     s.api_key = "test-key"

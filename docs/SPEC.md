@@ -102,9 +102,9 @@ The second version includes the following core features:
 
     Zones are optional, so the system works in any room without setup. If detection fails, the photo must not be saved, so that a failure is never recorded as "nothing visible".
 
-    **Places (v2.2).** Each record also gets one place: the first place word in its location phrase that is listed under `places` in `config.yaml` (English and Korean words, e.g. desk = 책상): "on the table next to the laptop" → table. Places are used by list questions (#13) and place clarification (#14).
+    **Places (v2.2).** Each record also gets one place: the first place word in its location phrase that is listed under `places` in `config/config.yaml` (English and Korean words, e.g. desk = 책상): "on the table next to the laptop" → table. Places are used by list questions (#13) and place clarification (#14).
 
-    **Naming guidance (v2.2).** The detection prompt includes the naming hints in `config.yaml` (`gemini.name_hints`), so look-alike objects get consistent names (a lipstick is not a "bottle", a power bank is not a "phone"), and the vague names "container", "object" and "item" are not used.
+    **Naming guidance (v2.2).** The detection prompt includes the naming hints in `config/config.yaml` (`gemini.name_hints`), so look-alike objects get consistent names (a lipstick is not a "bottle", a power bank is not a "phone"), and the vague names "container", "object" and "item" are not used.
 
 3.  **Natural-Language Search**\
     Allow the user to ask questions such as:
@@ -150,7 +150,7 @@ The second version includes the following core features:
     - The fallback is never used for a question that contains instructions for the AI ("ignore your rules…"), for a question answered by Section 4.2 #12, for several items (#3), or for a Korean typo clarification.
     - The answer is about the item asked for, never a different item. When two or more recorded items fit a vague description, the fallback asks which one (status `clarify`, no location) instead of choosing.
     - Instructions inside the question are never followed.
-    - For speed, the fallback receives at most `rag.max_records` records and `rag.max_items` items, uses `rag.thinking_level` (`minimal`, or `low` if the model rejects it) and at most `rag.max_output_tokens` tokens (all in `config.yaml`).
+    - For speed, the fallback receives at most `rag.max_records` records and `rag.max_items` items, uses `rag.thinking_level` (`minimal`, or `low` if the model rejects it) and at most `rag.max_output_tokens` tokens (all in `config/config.yaml`).
 
 10. **Separate Rooms**\
     Each camera phone is one room. Photos, detections, zones and test photos belong to one room, and a user can never see, search or change another room's data.
@@ -175,7 +175,7 @@ The second version includes the following core features:
     Questions that ask what is at a place or in view ("What's on the desk?", "What do you see?", "What's next to the laptop?", "책상 위에 뭐 있어?") are answered by the rules from the room's latest photo: every item at that place, one line each (two black pens of different shapes are two lines). Items below the threshold are listed only as "possibly (not confirmed)". When the latest photo is older than the current-view window, the answer gives its time and says that things may have changed since (status `last_seen`). A list question about the past ("What was on the desk this morning?") uses the question fallback (#9).
 
 14. **Place Clarification (v2.2)**\
-    When a question names a place that this room's camera has never recorded ("desk", but only a table was recorded), the system does not answer about another place. It asks which recorded place was meant ("I haven't seen a desk in this room. Did you mean the table?"), offering the recorded places that `confusable_places` in `config.yaml` lists for that word, plus "No". The user's choice is remembered for that room only ("desk" = the table), so the question is asked once; deleting the room's history forgets it.
+    When a question names a place that this room's camera has never recorded ("desk", but only a table was recorded), the system does not answer about another place. It asks which recorded place was meant ("I haven't seen a desk in this room. Did you mean the table?"), offering the recorded places that `confusable_places` in `config/config.yaml` lists for that word, plus "No". The user's choice is remembered for that room only ("desk" = the table), so the question is asked once; deleting the room's history forgets it.
 
 15. **Voice (v2.2)**\
     The owner can talk instead of typing, in English or Korean.
@@ -191,7 +191,7 @@ The second version includes the following core features:
 
 The supported key item classes are defined in `ontology.yaml` under `vocabulary.items`. Canonical place names are defined under `vocabulary.places`; zone names should use them where possible.
 
-Other portable items reported by the detector are also stored and can be searched. Different names for the same kind of item (for example, "mask" and "face mask") are saved under one name defined in `config.yaml`.
+Other portable items reported by the detector are also stored and can be searched. Different names for the same kind of item (for example, "mask" and "face mask") are saved under one name defined in `config/config.yaml`.
 
 The historical spike's tested subset is recorded under `validation_scope.historical_spike` in the same file. Its results apply only to that subset and the evaluated images, and were obtained with an earlier detector.
 

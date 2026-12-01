@@ -21,23 +21,23 @@ The step-by-step setup on Google Cloud (Cloud Shell, e2-micro VM, HTTPS, phone c
 
 | SPEC | Where |
 |---|---|
-| §4.3 seven key objects | `config.yaml → objects` (`hint` for Gemini, `aliases` for questions) |
-| AC-01 Object detection | `app/gemini_detector.py` — one Gemini request per photo |
-| §4.2 #2 Location recording | `app/locate.py` (Gemini's place description, optional zones), `app/db.py` |
-| AC-02 Natural-language search | `app/query_parser.py`, `POST /api/ask` |
+| §4.3 seven key objects | `config/config.yaml → objects` (`hint` for Gemini, `aliases` for questions) |
+| AC-01 Object detection | `src/whereisit/gemini_detector.py` — one Gemini request per photo |
+| §4.2 #2 Location recording | `src/whereisit/locate.py` (Gemini's place description, optional zones), `src/whereisit/db.py` |
+| AC-02 Natural-language search | `src/whereisit/query_parser.py`, `POST /api/ask` |
 | AC-03 Current detection ≥ 75 % | `search.py` step 1 (latest photo; window follows the camera interval) |
 | AC-04 / AC-05 Last seen | `search.py` step 2 |
 | AC-06 Possibility, labelled "not confirmed" | `search.py` step 3 |
 | §6.2 ambiguous → clarify, no evidence → safe failure | `ambiguous_terms` in config; `search.py` step 4 |
 | §6.2 never 100 %, never blame a person or pet | `pct()` caps at 99 %; Gemini prompt; tests |
 | §6.3 targets | `tools/evaluate.py` (accuracy, false positives, false certainty), `tools/benchmark.py` (speed) |
-| v2 separate records per user | `app/main.py` (camera token, room key, camera ID + PIN), `app/db.py` (`device_id` on every record) |
+| v2 separate records per user | `src/whereisit/main.py` (camera token, room key, camera ID + PIN), `src/whereisit/db.py` (`device_id` on every record) |
 
 ## Project layout
 
 ```
-where-is-it-ai/
-├── app/
+where-is-it/
+├── src/whereisit/          the server: Python package `whereisit`
 │   ├── main.py             web server: pages, API, keys
 │   ├── gemini_detector.py  DETECT: photo → Gemini 3.8 Flash → objects
 │   ├── detector.py         Detection record; "none" detector for demos/tests
@@ -52,12 +52,15 @@ where-is-it-ai/
 │   ├── live.py             Talk mode: live spoken conversation (Gemini Live relay, find_item tool)
 │   ├── voice.py            natural voice (Gemini TTS) and speech -> text
 │   ├── spoken.py           conversational spoken replies for voice questions
-│   └── static/             index.html (ask), camera.html (camera phone), zones.html
+│   ├── static/             index.html (ask), camera.html (camera phone), zones.html
+│   ├── prompts/            parse_query.md (parser prompt design)
+│   └── schemas/            query.schema.json
+├── config/                 config.yaml (thresholds, objects, Gemini and voice settings), rag.yaml
 ├── capture/                camera_client.py (webcam, CCTV, home IP cameras), cameras.example.yaml, Dockerfile
 ├── tools/                  devices.py (admin), seed_demo.py, evaluate.py, make_label_template.py,
 │                           benchmark.py, gcp_https.sh
 ├── tests/                  automated tests (SPEC rules, Gemini parsing, isolation, PIN, appearance, lists, voice, cameras)
-├── config.yaml             thresholds, objects, Gemini settings
+├── docs/, evals/           design documents; evaluation
 ├── Dockerfile, docker-compose.yml, .env.example
 └── requirements*.txt
 ```
@@ -89,11 +92,11 @@ and **what it looks like** (appearance phrase, colour, size, shape).
   "my big one" answers about the matching one (big = large, tiny = small, circle = round, grey = gray).
 - **Any item:** with `detect_all_objects: true` you can also ask about things beyond the 7 ("water bottle").
 
-## Hybrid RAG fallback (`app/rag.py`)
+## Hybrid RAG fallback (`src/whereisit/rag.py`)
 
 Questions are answered in two steps:
 
-1. **Rules first** (`app/search.py`): "Where is my wallet?" / "지갑 어디 있어?" are answered instantly
+1. **Rules first** (`src/whereisit/search.py`): "Where is my wallet?" / "지갑 어디 있어?" are answered instantly
    from the database: no AI call, no cost, and they follow the SPEC rules exactly.
 2. **RAG fallback**, only when the rules can't help:
    - questions about the past or habits: "What was on my desk this morning?", "Where do I usually leave my keys?",
@@ -108,7 +111,7 @@ Questions are answered in two steps:
    the rule answer is used.
 
 Answers carry `"source": "rules"` or `"source": "rag"`; the page labels RAG answers "AI answer from camera
-records". Turn it off with `rag: enabled: false` in `config.yaml`. Cost: about $0.002–0.005 per RAG answer
+records". Turn it off with `rag: enabled: false` in `config/config.yaml`. Cost: about $0.002–0.005 per RAG answer
 (text only); normal "where is X" questions stay free.
 
 ## CCTV and home cameras (with a computer at home)
@@ -160,31 +163,31 @@ Korean. Both sides of the conversation appear in the chat as they are said.
 - **Grounded:** the voice model has one tool, `find_item`, which runs this app's normal search for THIS room
   (the same rules as a typed question). It is told to say only what that result says and never to sound more
   sure than the result. Under each reply, *What the camera recorded* shows the exact written answer and its
-  status label. (`app/live.py`)
+  status label. (`src/whereisit/live.py`)
 - **Private:** the Gemini key stays on the server (the browser talks only to `/api/live`); the room key is
   checked before Gemini is contacted. No audio is stored.
 - **Korean and English only:** speech in another script (Thai, Japanese, Chinese ...) is ignored: it isn't
   shown and gets no reply. The model is also told to stay silent for other languages.
 - **Ends by itself** when you say you're done ("thank you", "stop", "that's all", "그만", "고마워", "됐어" ...):
   it says a short goodbye ("You're welcome!", "네, 알겠어요!") and the conversation closes (`end_conversation`).
-- **Voices:** Female / Male (`voice.voices` in `config.yaml`), the same voices for both languages.
-- **Limits** (`config.yaml` → `voice:`): 10 minutes per conversation, ends after 60 s of silence, at most 4
+- **Voices:** Female / Male (`voice.voices` in `config/config.yaml`), the same voices for both languages.
+- **Limits** (`config/config.yaml` → `voice:`): 10 minutes per conversation, ends after 60 s of silence, at most 4
   conversations at once. Cost: about $0.02 per minute of conversation (check current Gemini Live pricing).
 - **While you speak**, an "I'm listening…" bubble in the chat shows moving sound bars and your words. While it
   speaks, its reply shows small sound bars. Headphones work best; with speakers, the page ignores quiet sound
   while the voice is playing so it doesn't interrupt itself.
 - **Fallback:** if live voice is off (`WIIA_LIVE_ENABLED=false`) or unavailable, Talk mode uses a simpler loop:
   the browser's speech recognition (or `/api/transcribe`), then the answer read by Gemini TTS
-  (`voice.tts_model`) as a conversational sentence built from the same record (`app/spoken.py`).
+  (`voice.tts_model`) as a conversational sentence built from the same record (`src/whereisit/spoken.py`).
 - Typed questions are answered in text; **Listen** on an answer plays it.
 
 ## "What's on the desk?" and "did you mean the table?"
 
 - **List questions** ("What's on the table?", "What do you see?", "What's next to the laptop?", "책상 위에 뭐 있어?")
-  are answered by the rules (`app/listing.py`) from the latest photo: every item at that place, each one separately
+  are answered by the rules (`src/whereisit/listing.py`) from the latest photo: every item at that place, each one separately
   (two black pens of different shape are two lines), unconfirmed ones only as "possibly (not confirmed)".
   Instant and free. Past questions ("what *was* on the desk this morning?") still go to the RAG fallback.
-- **Places** (`places:` in `config.yaml`, English + Korean words) give every record one place: the first place word
+- **Places** (`places:` in `config/config.yaml`, English + Korean words) give every record one place: the first place word
   in its phrase. **`confusable_places`** lists places people mix up. If a question names a place the camera never
   recorded ("desk", but only a table was seen), the app asks *"I haven't seen a desk in this room. Did you mean the
   table?"* with tap/say-able choices, instead of answering about the wrong place. The answer is remembered for that
@@ -201,7 +204,7 @@ pip install -r requirements-dev.txt && pytest -q          # all tests should pas
 pip install "uvicorn[standard]" opencv-python-headless
 export WIIA_MODEL_TYPE=none WIIA_API_KEY=demo
 python tools/seed_demo.py                                   # prints two demo room links
-uvicorn app.main:create_app --factory --port 8080
+uvicorn whereisit.main:create_app --factory --app-dir src --port 8080
 ```
 
 Open http://localhost:8080, open **Room settings**, paste a demo room link and ask "Where are my glasses?".
@@ -217,7 +220,20 @@ Open http://localhost:8080, open **Room settings**, paste a demo room link and a
 
 Full cloud instructions, costs and troubleshooting: see the Build & Deploy Guide.
 
-## Configuration (`config.yaml`)
+### Updating a server set up before the `src/` layout
+
+Since December 2026 the code is in `src/whereisit/` (was `app/`) and the settings in `config/config.yaml`
+(was `./config.yaml`). The database stays in `data/`, so rooms, PINs, room links and records are kept.
+
+1. If you changed `config.yaml` on the server, note your changes first.
+2. Get the new version as a whole (`git pull`, or replace the folder, keeping `.env` and `data/`).
+   Don't copy the new files over the old folder by hand: old and new layouts would mix.
+3. Copy your notes from step 1 into `config/config.yaml`.
+4. `docker compose up -d --build`, then check `https://<server>/api/health` and ask one question.
+
+If anything goes wrong, check out the previous version and run step 4 again; `data/` works with both.
+
+## Configuration (`config/config.yaml`)
 
 | Setting | Default | Meaning |
 |---|---|---|

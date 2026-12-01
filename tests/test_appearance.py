@@ -4,8 +4,8 @@ from datetime import datetime, timedelta, timezone
 
 from conftest import det
 
-from app.appearance import best_matches, canon
-from app.gemini_detector import parse_response
+from whereisit.appearance import best_matches, canon
+from whereisit.gemini_detector import parse_response
 
 NOW = datetime(2026, 11, 6, 3, 0, tzinfo=timezone.utc)   # 12:00 PM in Seoul
 

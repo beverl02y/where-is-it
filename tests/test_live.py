@@ -9,7 +9,7 @@ from types import SimpleNamespace as NS
 
 from fastapi.testclient import TestClient
 
-from app.main import create_app
+from whereisit.main import create_app
 from conftest import det
 
 

@@ -68,7 +68,7 @@ Development environment
 Common commands
 
 - Tests: `pytest -q` · lint and format: `ruff check .` / `ruff format .`
-- Demo without camera or Gemini: `python tools/seed_demo.py`, then `uvicorn app.main:create_app --factory --port 8080`
+- Demo without camera or Gemini: `python tools/seed_demo.py`, then `uvicorn whereisit.main:create_app --factory --app-dir src --port 8080`
 - Server: `docker compose up -d --build` · cameras (operator only): `python tools/devices.py list`
 - Home camera: `python capture/camera_client.py --test …` (one photo, nothing sent) · `--server … --camera-token … --brand … --host …` · several cameras: `--cameras capture/cameras.yaml`
 - Vision benchmark: `python tools/evaluate.py --csv … --images …` · answer time: `python tools/benchmark.py --server … --room-key …`
@@ -76,13 +76,13 @@ Common commands
 
 Directories
 
-- `app/` — the server: API and keys (`main.py`), detection (`gemini_detector.py`), place phrase (`locate.py`, `zones.py`), places (`places.py`), records (`db.py`), question parsing (`scope.py`, `query_parser.py`, `korean.py`, `appearance.py`), search (`search.py`), list questions and place clarification (`listing.py`), question fallback (`rag.py`), spoken answers (`spoken.py`), natural voice and speech to text (`voice.py`), Talk mode (`live.py`), pages (`static/`).
+- `src/whereisit/` — the server: API and keys (`main.py`), detection (`gemini_detector.py`), place phrase (`locate.py`, `zones.py`), places (`places.py`), records (`db.py`), question parsing (`scope.py`, `query_parser.py`, `korean.py`, `appearance.py`), search (`search.py`), list questions and place clarification (`listing.py`), question fallback (`rag.py`), spoken answers (`spoken.py`), natural voice and speech to text (`voice.py`), Talk mode (`live.py`), pages (`static/`).
 - `capture/` — camera client for a computer at home (`camera_client.py`: webcam, CCTV, home Wi-Fi cameras), `cameras.example.yaml`, its `Dockerfile` (`docker compose --profile cameras`), `termux_tapo.sh` (old Android phone).
-- `tools/` — operations and measurement scripts (camera admin, demo data, vision benchmark, answer-time benchmark, HTTPS setup). **Not** lecture 6 model tools: the only model tools are Talk mode's `find_item`, `end_conversation` and `ignore_speech` in `app/live.py` (`docs/ARCHITECTURE.md` §3).
-- Root files — `config.yaml` (runtime settings), `Dockerfile`, `docker-compose.yml`, `requirements*.txt`, `.env.example` (copy to `.env`; never commit `.env`).
-- **Layout note:** the application code is in `app/`, not the course's standard `src/whereisit/`; README §7.6 lists every difference from the standard layout.
+- `tools/` — operations and measurement scripts (camera admin, demo data, vision benchmark, answer-time benchmark, HTTPS setup). **Not** lecture 6 model tools: the only model tools are Talk mode's `find_item`, `end_conversation` and `ignore_speech` in `src/whereisit/live.py` (`docs/ARCHITECTURE.md` §3).
+- Root files — `Dockerfile`, `docker-compose.yml`, `requirements*.txt`, `.env.example` (copy to `.env`; never commit `.env`).
+- **Layout note:** the application is the package `whereisit` in `src/whereisit/` (the course's standard `src/<package>/`); import it as `whereisit.…`, never `app.…`. The server starts with `uvicorn whereisit.main:create_app --factory --app-dir src`; tests and scripts put `src/` on the import path. README §7.6 lists the remaining differences from the standard layout.
 - `docs/` — `SPEC.md`, `Problem.md`, `ontology.yaml`, `ARCHITECTURE.md`, `research/` (interview logs), `spikes/` (one file per spike), project description.
-- `config/` — `rag.yaml` (question fallback settings and their reasons).
+- `config/` — `config.yaml` (runtime settings, read by the server) and `rag.yaml` (question fallback settings and their reasons).
 - `src/whereisit/prompts/` — `parse_query.md` (parser prompt, prompt_version 3, with its Test Run Log).
 - `src/whereisit/schemas/` — `query.schema.json` (Query JSON form, v2.1).
 - `tests/` — application tests (`conftest.py` provides the `db`, `settings` and `engine` fixtures; voice and Talk-mode tests use fake model clients), plus the retrieval golden cases `harness/golden_cases.yaml` (gc_01–gc_04) run by `test_search_golden.py`.

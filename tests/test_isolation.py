@@ -1,7 +1,7 @@
 """Two people, two camera phones, same kinds of objects: their records must never mix."""
 from test_api import client, photo, register
 
-from app.detector import Detection
+from whereisit.detector import Detection
 
 
 class SwitchingDetector:

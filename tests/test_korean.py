@@ -3,8 +3,8 @@ import json
 
 from fastapi.testclient import TestClient
 
-from app.gemini_detector import parse_response
-from app.korean import josa, to_english
+from whereisit.gemini_detector import parse_response
+from whereisit.korean import josa, to_english
 from test_gemini import gemini_app, jpeg_bytes
 
 

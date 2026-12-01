@@ -6,7 +6,7 @@ Every camera phone is its own *device* with separate records:
   * the server operator holds WIIA_API_KEY         -> admin: list / remove devices
 A device never sees another device's records.
 
-Run:  uvicorn app.main:create_app --factory --host 0.0.0.0 --port 8000
+Run:  uvicorn whereisit.main:create_app --factory --app-dir src --host 0.0.0.0 --port 8000
 """
 from __future__ import annotations
 
@@ -484,7 +484,7 @@ def create_app(settings: Settings | None = None, detector=None) -> FastAPI:
     @app.get("/download/camera_client.py", include_in_schema=False)
     async def download_camera_client():
         """The laptop program for a CCTV / Wi-Fi camera (step 2 of the guide on the camera page)."""
-        path = Path(__file__).resolve().parents[1] / "capture" / "camera_client.py"
+        path = Path(__file__).resolve().parents[2] / "capture" / "camera_client.py"   # <repo>/src/whereisit/main.py
         if not path.exists():
             raise HTTPException(404, "camera_client.py is not on this server.")
         return FileResponse(path, media_type="text/x-python", filename="camera_client.py")

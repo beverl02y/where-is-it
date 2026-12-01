@@ -1,6 +1,6 @@
 # config/rag.yaml — question fallback (RAG) for Where-Is-It AI
 # Design: docs/ARCHITECTURE.md §4 · rules: docs/SPEC.md §4.2 #9 · guardrails: AGENTS.md §3
-# The runtime configuration (config.yaml → rag) must use these values. Change a value here first,
+# The runtime configuration (config/config.yaml → rag) must use these values. Change a value here first,
 # with its reason, then re-measure (SPEC §6.3); never change a value after seeing results.
 
 enabled: true                   # false (or WIIA_RAG_ENABLED=false in .env) → the rules answer everything

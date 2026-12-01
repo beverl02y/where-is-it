@@ -1,7 +1,7 @@
 from fastapi.testclient import TestClient
 
-from app.detector import Detection
-from app.main import create_app
+from whereisit.detector import Detection
+from whereisit.main import create_app
 
 INVITE = "class-2026"
 
@@ -16,7 +16,7 @@ class FakeDetector:
 
 
 def client(settings, monkeypatch, detector=None):
-    import app.main as m
+    import whereisit.main as m
     monkeypatch.setattr(m, "decode_image", lambda data: object())
     settings.invite_code = INVITE
     return TestClient(create_app(settings, detector=detector or FakeDetector()))
@@ -122,7 +122,7 @@ def test_old_database_is_upgraded(tmp_path):
     import sqlite3
     from datetime import datetime, timezone
 
-    from app.db import Database
+    from whereisit.db import Database
     path = tmp_path / "old.db"
     c = sqlite3.connect(path)
     c.executescript("""CREATE TABLE frames (id INTEGER PRIMARY KEY AUTOINCREMENT, captured_at TEXT NOT NULL,

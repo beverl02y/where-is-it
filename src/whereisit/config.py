@@ -101,8 +101,22 @@ def parse_same_items(raw: dict) -> dict[str, str]:
     return out
 
 
+DEFAULT_CONFIG = "config/config.yaml"
+OLD_CONFIG = "config.yaml"           # the location before the src/ layout; still read if it is the only one
+
+
+def config_path(path: str | os.PathLike | None = None) -> Path:
+    """WIIA_CONFIG or the given path; else config/config.yaml, or ./config.yaml in an older folder."""
+    chosen = path or os.environ.get("WIIA_CONFIG")
+    if chosen:
+        return Path(chosen)
+    if not Path(DEFAULT_CONFIG).exists() and Path(OLD_CONFIG).is_file():
+        return Path(OLD_CONFIG)
+    return Path(DEFAULT_CONFIG)
+
+
 def load_settings(path: str | os.PathLike | None = None) -> Settings:
-    path = Path(path or os.environ.get("WIIA_CONFIG", "config.yaml"))
+    path = config_path(path)
     raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
 
     server = raw.get("server", {}) or {}

@@ -1,6 +1,6 @@
 import pytest
 
-from app.query_parser import QueryParser
+from whereisit.query_parser import QueryParser
 
 
 @pytest.fixture

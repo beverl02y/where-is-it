@@ -1,7 +1,7 @@
 """Create two demo cameras with different sample records, to try the app (and show
 that rooms are kept separate) without a real camera.
 
-  python tools/seed_demo.py            (uses config.yaml's db_path)
+  python tools/seed_demo.py            (uses config/config.yaml's db_path)
 
 Prints a room link for each demo room.
 """
@@ -11,10 +11,10 @@ import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from app.config import load_settings  # noqa: E402
-from app.db import Database  # noqa: E402
+from whereisit.config import load_settings  # noqa: E402
+from whereisit.db import Database  # noqa: E402
 
 
 def det(obj, label, conf):

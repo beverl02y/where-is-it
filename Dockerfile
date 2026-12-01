@@ -9,12 +9,12 @@ WORKDIR /app
 COPY requirements.txt ./
 RUN pip install -r requirements.txt
 
-COPY app ./app
+COPY src/whereisit ./src/whereisit
 COPY tools ./tools
 COPY capture/camera_client.py ./capture/camera_client.py
-COPY config.yaml .
+COPY config/config.yaml ./config/config.yaml
 
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s \
   CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"
-CMD ["uvicorn", "app.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "whereisit.main:create_app", "--factory", "--app-dir", "src", "--host", "0.0.0.0", "--port", "8000"]

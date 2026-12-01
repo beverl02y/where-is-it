@@ -97,7 +97,7 @@ def main() -> int:
     total = len(checks)
     now = datetime.now().astimezone()
     run_id = now.strftime("%Y-%m-%dT%H%M%S")
-    app_files = sorted((ROOT / "app").glob("*.py"))
+    app_files = sorted((ROOT / "src" / "whereisit").glob("*.py"))
     run = {
         "run_id": run_id,
         "change": args.change,

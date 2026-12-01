@@ -22,7 +22,7 @@ Usage
   python evals/run_evals.py --only isolation # one category, for debugging (not saved to history)
 
 Rules for this file (see the course guide): it must not read case ids to decide anything,
-must not change the dataset, seed, judge prompt or targets, and must not change app/.
+must not change the dataset, seed, judge prompt or targets, and must not change src/whereisit/.
 Unknown `expect` keys and judge replies that can't be read are ERRORS: they count as
 failures and are never dropped from the totals.
 """
@@ -43,11 +43,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 EVALS = Path(__file__).resolve().parent
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "src"))
 
-from app.config import load_settings  # noqa: E402
-from app.db import Database  # noqa: E402
-from app.search import SearchEngine  # noqa: E402
+from whereisit.config import load_settings  # noqa: E402
+from whereisit.db import Database  # noqa: E402
+from whereisit.search import SearchEngine  # noqa: E402
 
 EVALSET = EVALS / "evalset.jsonl"
 SEED = EVALS / "seed_rooms.json"
@@ -317,7 +317,7 @@ def main() -> int:
     if args.judge and not JUDGE_PROMPT.exists():
         print(f"! --judge given but {JUDGE_PROMPT.relative_to(ROOT)} is missing: judge cases will be errors")
 
-    settings = load_settings(ROOT / "config.yaml")
+    settings = load_settings(ROOT / "config" / "config.yaml")
     settings.model_type = "none"            # answers come from the stored detections only
     now = datetime.fromisoformat(seed["now"])
 

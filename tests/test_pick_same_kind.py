@@ -5,8 +5,8 @@ a short reply ("the thick one", "2") answers about that one. AC-13: an ambiguous
 """
 from datetime import datetime, timedelta, timezone
 
-from app.db import Database
-from app.search import SearchEngine
+from whereisit.db import Database
+from whereisit.search import SearchEngine
 
 NOW = datetime(2026, 11, 23, 3, 0, tzinfo=timezone.utc)
 
