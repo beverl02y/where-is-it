@@ -35,7 +35,8 @@ When you need an item, you often don't remember where you last put it, so you se
 4. **Explain** – You get an answer with the location, time and confidence. If there is no evidence, it says "not found" instead of guessing.
 
 **Core features available in this MVP**
-- Detection of 7 key items: glasses, wallet, card, earphones, phone, charger, hair tie (other items like "water bottle" are also detected)
+- **Finds everyday small items:** glasses, wallet, keys, earphones, a water bottle, a pen, lipstick, a laptop … anything the camera can see
+- **7 key items get extra support:** glasses, wallet, card, earphones, phone, charger and hair tie are tested most carefully and have one-tap question buttons
 - Natural-language questions in **English and Korean**
 - Answer types: **Visible now / Last seen / Possibility (not confirmed) / Not found / Please clarify**
 - Confidence rule: only detections at **75% or higher** are stated as facts; 100% is never shown
@@ -175,7 +176,7 @@ Answers written by the AI from your records are marked **"AI answer from camera 
 - Forgot the PIN? Set a new one under **PIN and room link → Set PIN** on the camera page.
 
 ### 5.2 Preparation
-- Nothing to prepare. Just place a few of the key items or more in front of the camera.
+- Nothing to prepare. Just place a few everyday items in front of the camera (for example glasses, a wallet and a water bottle).
 
 ### 5.3 Special environment
 - **No GPU needed.** Object detection runs on Google's Gemini API, so the server is a small cloud VM.
@@ -326,7 +327,8 @@ Also in this repository: `config/config.yaml` (runtime settings, read by the ser
 4. **설명** – 위치, 시간, 신뢰도와 함께 답합니다. 근거가 없으면 추측하지 않고 "찾지 못함"이라고 답합니다.
 
 **이번 MVP에서 사용할 수 있는 핵심 기능**
-- 7가지 핵심 물건 탐지: 안경, 지갑, 카드, 이어폰, 휴대폰, 충전기, 머리끈 (물병 같은 다른 물건도 탐지)
+- **일상 속 작은 물건 찾기:** 안경, 지갑, 열쇠, 이어폰, 물병, 펜, 립스틱, 노트북 등 카메라에 보이는 물건이라면 무엇이든
+- **핵심 물건 7가지는 더 꼼꼼하게:** 안경, 지갑, 카드, 이어폰, 휴대폰, 충전기, 머리끈은 가장 집중적으로 테스트되었고 바로 질문 버튼이 있음
 - **한국어·영어** 자연어 질문
 - 답변 유형: **지금 보임 / 마지막으로 본 곳 / 가능성(확인되지 않음) / 찾지 못함 / 다시 알려 주세요**
 - 신뢰도 규칙: **75% 이상**일 때만 사실로 답하고, 100%는 절대 표시하지 않음
@@ -466,7 +468,7 @@ Also in this repository: `config/config.yaml` (runtime settings, read by the ser
 - PIN을 잊었으면 카메라 페이지의 **PIN and room link → Set PIN**에서 새로 정합니다.
 
 ### 5.2 사전 준비
-- 따로 준비할 것은 없습니다. 핵심 물건 몇 개 또는 그 이상을 카메라 앞에 두면 됩니다.
+- 따로 준비할 것은 없습니다. 일상 물건 몇 개(예: 안경, 지갑, 물병)를 카메라 앞에 두면 됩니다.
 
 ### 5.3 전문 지식 / 특수 환경
 - **GPU가 필요 없습니다.** 물건 탐지는 Google Gemini API에서 처리하므로 서버는 작은 클라우드 VM으로 충분합니다.
