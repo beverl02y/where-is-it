@@ -34,6 +34,7 @@ class Settings:
     retention_days: int = 30
     trace_enabled: bool = True       # one JSON line per question in trace_path (src/whereisit/trace.py)
     trace_path: str = "logs/trace.jsonl"
+    trace_rooms: tuple[str, ...] = ()  # only these trace room names are written; empty = every room
     model_type: str = "gemini"       # gemini | none (demo/tests)
     store_threshold: float = 0.15
     confirm_threshold: float = 0.75
@@ -150,6 +151,9 @@ def load_settings(path: str | os.PathLike | None = None) -> Settings:
         trace_enabled=os.environ.get("WIIA_TRACE_ENABLED", str(server.get("trace_enabled", True))).strip().lower()
         not in ("false", "0", "no", "off"),
         trace_path=os.environ.get("WIIA_TRACE_PATH", server.get("trace_path", "logs/trace.jsonl")),
+        trace_rooms=tuple(r.strip() for r in (
+            os.environ["WIIA_TRACE_ROOMS"].split(",") if "WIIA_TRACE_ROOMS" in os.environ
+            else (server.get("trace_rooms") or [])) if str(r).strip()),
         model_type=os.environ.get("WIIA_MODEL_TYPE", det.get("model_type", "gemini")),
         store_threshold=float(det.get("store_threshold", 0.15)),
         confirm_threshold=float(det.get("confirm_threshold", 0.75)),

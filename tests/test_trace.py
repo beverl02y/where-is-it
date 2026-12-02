@@ -55,3 +55,25 @@ def test_trace_can_be_turned_off(settings, monkeypatch):
     _, room, _ = register(c)
     c.post("/api/ask", headers=room, json={"question": "Where is my phone?"})
     assert lines(settings) == []
+
+
+def test_only_listed_rooms_are_traced(settings, monkeypatch):
+    c = client(settings, monkeypatch)
+    _, mine, my_dev = register(c, "my room")
+    _, other, _ = register(c, "someone else's room")
+    from whereisit.trace import Tracer
+    my_name = Tracer("x", salt=settings.api_key).room(my_dev)
+    settings.trace_rooms = (my_name,)
+    c = client(settings, monkeypatch)                  # restart with the list
+    c.post("/api/ask", headers=mine, json={"question": "Where is my phone?"})
+    c.post("/api/ask", headers=other, json={"question": "Where is my wallet?"})
+    t = lines(settings)
+    assert [x["room"] for x in t] == [my_name]
+    assert "Where is my wallet?" not in Path(settings.trace_path).read_text(encoding="utf-8")
+
+
+def test_room_names_are_stable_and_differ_per_camera(settings):
+    from whereisit.trace import Tracer
+    a, b = Tracer("x", salt="k"), Tracer("y", salt="k")
+    assert a.room("cam1") == b.room("cam1") != a.room("cam2")
+    assert Tracer("x", salt="other").room("cam1") != a.room("cam1")   # needs the admin key to recompute

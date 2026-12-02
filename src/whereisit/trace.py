@@ -4,6 +4,10 @@ Each line holds the request id, time, the question, the result of every step (sc
 parsed query, rule answer, question fallback), the answer, the commit, the model, the prompt version,
 the latency and whether an error happened.
 
+Which rooms: `trace_rooms` (WIIA_TRACE_ROOMS, comma-separated room names such as room_b1d22d).
+Empty = every room. On the shared server it lists only the team's rooms, so other people's questions
+are never written. The server log prints each camera's room name at start-up and when a camera is set up.
+
 What is NEVER written (AGENTS.md prohibition 5, SPEC §5.4):
   room keys, camera tokens, PINs, invite codes, the admin key, API keys, photos and audio.
 The room is written as a pseudonym (`room`), not as its camera ID.
@@ -61,15 +65,21 @@ def current_commit(root: Path) -> str:
 
 
 class Tracer:
-    def __init__(self, path: str | Path, enabled: bool = True, commit: str = "unknown", salt: str = ""):
+    def __init__(self, path: str | Path, enabled: bool = True, commit: str = "unknown", salt: str = "",
+                 rooms: tuple[str, ...] | list[str] = ()):
         self.path = Path(path)
         self.enabled = enabled
         self.commit = commit
         self.salt = salt                       # secret (the admin key), so the pseudonym can't be reversed
+        self.rooms = {r.strip() for r in rooms if r.strip()}   # empty = every room is recorded
         self._lock = threading.Lock()
 
     def room(self, device_id: str) -> str:
         return "room_" + short_hash(f"{self.salt}:{device_id}")[:6]
+
+    def records(self, device_id: str) -> bool:
+        """True when this room's questions are written (trace on, and the room is on the list if there is one)."""
+        return self.enabled and (not self.rooms or self.room(device_id) in self.rooms)
 
     def start(self) -> contextvars.Token:
         return _steps.set([])
@@ -80,7 +90,7 @@ class Tracer:
         steps = _steps.get() or []
         _steps.reset(token)
         request_id = "q-" + uuid.uuid4().hex[:10]
-        if not self.enabled:
+        if not self.records(device_id):        # trace off, or a room that is not on WIIA_TRACE_ROOMS
             return request_id
         marks = {s["_mark"]: s["value"] for s in steps if "_mark" in s}
         out = dict(output) if output else None

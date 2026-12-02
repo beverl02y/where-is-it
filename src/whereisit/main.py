@@ -138,9 +138,15 @@ def create_app(settings: Settings | None = None, detector=None) -> FastAPI:
         rag = RagAnswerer(settings, db)
     engine = SearchEngine(settings, db, rag=rag)
     tracer = Tracer(settings.trace_path, enabled=settings.trace_enabled,
-                    commit=current_commit(Path(__file__).resolve().parents[2]), salt=settings.api_key)
+                    commit=current_commit(Path(__file__).resolve().parents[2]), salt=settings.api_key,
+                    rooms=settings.trace_rooms)
     if settings.trace_enabled:
-        log.info("Trace: one line per question in %s (commit %s)", settings.trace_path, tracer.commit)
+        log.info("Trace: one line per question in %s (commit %s) — %s", settings.trace_path, tracer.commit,
+                 f"only rooms {', '.join(sorted(tracer.rooms))}" if tracer.rooms
+                 else "EVERY room (set WIIA_TRACE_ROOMS to record only your team's rooms)")
+        for d in db.list_devices():            # which trace room name belongs to which camera
+            log.info("Trace room %s = camera '%s' (%s)", tracer.room(d["id"]), d["name"],
+                     "recorded" if tracer.records(d["id"]) else "not recorded")
     voice = Voice(settings)
     live = LiveRelay(settings, db, engine)
     voice_use: dict[str, list[float]] = defaultdict(list)     # room -> recent voice requests (rate limit)
@@ -221,7 +227,8 @@ def create_app(settings: Settings | None = None, detector=None) -> FastAPI:
         if db.count_devices() >= settings.max_devices:
             raise HTTPException(409, f"This server already has {settings.max_devices} cameras.")
         dev, camera_token, room_key = db.create_device(req.name.strip(), pin=req.pin)
-        log.info("New camera %s (%s)", dev.id, dev.name)
+        log.info("New camera %s (%s) — trace room %s (%s)", dev.id, dev.name, tracer.room(dev.id),
+                 "recorded" if tracer.records(dev.id) else "not recorded; add it to WIIA_TRACE_ROOMS to record it")
         return {"device": device_info(dev), "camera_token": camera_token, "room_key": room_key}
 
     @app.get("/api/camera")
