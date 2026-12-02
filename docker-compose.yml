@@ -6,8 +6,11 @@ services:
     ports:
       - "${WIIA_BIND:-127.0.0.1}:8000:8000"   # set WIIA_BIND=0.0.0.0 in .env for phones on your Wi-Fi
     env_file: .env                 # WIIA_API_KEY, GEMINI_API_KEY, WIIA_INVITE_CODE
+    environment:
+      WIIA_COMMIT: ${WIIA_COMMIT:-unknown}   # start with: WIIA_COMMIT=$(git rev-parse --short HEAD) docker compose up -d --build
     volumes:
       - ./data:/app/data           # database survives restarts/updates
+      - ./logs:/app/logs           # logs/trace.jsonl: one line per question, committed for the final evaluation
       - ./config/config.yaml:/app/config/config.yaml:ro   # settings; edit this file, then restart
 
   # Optional camera bridge for CCTV / home IP cameras. Run it on a computer AT HOME (same network as

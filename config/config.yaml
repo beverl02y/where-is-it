@@ -7,6 +7,8 @@ server:
   timezone: "Asia/Seoul"          # used when telling you the time an object was seen
   save_frames: false              # privacy default: photos are analysed and discarded
   retention_days: 30              # records older than this are deleted
+  trace_enabled: true             # one JSON line per question in trace_path (no keys, PINs, photos)
+  trace_path: "logs/trace.jsonl"  # WIIA_TRACE_PATH overrides; committed for the final evaluation
 
 detection:
   model_type: "gemini"            # "gemini", or "none" for demo data / tests (needs GEMINI_API_KEY)

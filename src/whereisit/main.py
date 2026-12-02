@@ -43,6 +43,7 @@ from .gemini_detector import DetectionUnavailable
 from .locate import describe
 from .live import LiveRelay
 from .search import SearchEngine
+from .trace import Tracer, current_commit
 from .voice import Voice, VoiceUnavailable
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -136,6 +137,10 @@ def create_app(settings: Settings | None = None, detector=None) -> FastAPI:
         from .rag import RagAnswerer
         rag = RagAnswerer(settings, db)
     engine = SearchEngine(settings, db, rag=rag)
+    tracer = Tracer(settings.trace_path, enabled=settings.trace_enabled,
+                    commit=current_commit(Path(__file__).resolve().parents[2]), salt=settings.api_key)
+    if settings.trace_enabled:
+        log.info("Trace: one line per question in %s (commit %s)", settings.trace_path, tracer.commit)
     voice = Voice(settings)
     live = LiveRelay(settings, db, engine)
     voice_use: dict[str, list[float]] = defaultdict(list)     # room -> recent voice requests (rate limit)
@@ -379,7 +384,20 @@ def create_app(settings: Settings | None = None, detector=None) -> FastAPI:
         for o in (pending or {}).get("options", []) + (pending or {}).get("queries", []):
             if len(o) > 200:
                 raise HTTPException(400, "pending option too long")
-        return engine.ask(req.question, device_id=dev.id, pending=pending).to_dict()
+        ts = datetime.now(engine.tz)
+        t0 = time.perf_counter()
+        token = tracer.start()
+        out, err = None, None
+        try:
+            out = engine.ask(req.question, device_id=dev.id, pending=pending).to_dict()
+            return out
+        except Exception as e:                     # recorded, then the normal 500
+            err = f"{type(e).__name__}: {e}"
+            raise
+        finally:
+            tracer.finish(token, device_id=dev.id, question=req.question, ts=ts,
+                          latency_ms=(time.perf_counter() - t0) * 1000, output=out, error=err,
+                          by_voice=req.by_voice, follow_up=pending is not None)
 
     # ---------- voice (room key): natural speech and transcription ----------
     def voice_quota(dev: Device) -> None:

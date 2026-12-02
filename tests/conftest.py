@@ -17,6 +17,7 @@ def settings(tmp_path):
     s.db_path = str(tmp_path / "test.db")
     s.model_type = "none"
     s.api_key = "test-key"
+    s.trace_path = str(tmp_path / "trace.jsonl")   # never write into the repository's logs/
     return s
 
 

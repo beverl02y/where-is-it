@@ -29,6 +29,7 @@ from .config import Settings
 from . import korean as K
 from . import scope as S
 from . import spoken as SP
+from . import trace as T
 from .rag import should_use_rag
 from .db import Database, DetectionRecord, to_iso
 from .query_parser import STOPWORDS, QueryParser
@@ -245,16 +246,23 @@ class SearchEngine:
 
     def _ask_fresh(self, question: str, now: datetime, device_id: str | None) -> Answer:
         kind = S.out_of_scope(question, lambda q: self._names_item(q, device_id))
+        injection = S.is_injection(question)
+        T.step("scope", result=kind or "in_scope", injection=injection)
         if kind:
             return Answer("not_found", S.message(kind, K.is_korean(question)))
-        if not S.is_injection(question):
+        if not injection:
             listed = self.lister.answer(question, now, device_id, rag_available=bool(self.rag))
             if listed is not None:
+                T.step("route", to="listing", status=listed.status, source=listed.source)
                 return listed
         parts = self._item_parts(question, device_id)
         if parts:
+            T.step("route", to="several_items", parts=parts)
             return self._combine([self._ask(p, now, device_id) for p in parts])
+        T.step("route", to="rules")
         ans = self._ask(question, now, device_id)
+        T.step("rules", status=ans.status, object=ans.object, location=ans.location,
+               confidence=ans.confidence, confirmed=ans.confirmed)
         if HOW_MANY.search(question) and ans.status in ("current", "last_seen"):
             ans.final = True                          # "how many pens?" -> counted from the records, no AI
             if not ans.options:                       # one item only: say so
@@ -265,6 +273,8 @@ class SearchEngine:
                 question, ans, self.s, lambda name: bool(name and self.db.history(name, device_id, limit=1)),
                 lambda: any(k not in self.s.objects for k in self.db.known_objects(device_id))):
             ans = self.rag.answer(question, now, device_id, self.tz, fallback=ans)
+        else:
+            T.step("fallback", used=False)
         return ans
 
     # ---------- follow-up replies ----------
@@ -439,6 +449,8 @@ class SearchEngine:
                               f"있거나, 다른 물건 아래에 있거나, 카메라 화면 밖에 있을 수 있어서 위치를 말할 수 "
                               f"있는 카메라 근거가 부족해요.", object=unknown_ko)
         q = self.parser.parse(question or "")
+        T.step("parse", status=q.status, object=q.object, candidates=q.candidates, term=q.term,
+               descriptors=q.descriptors)
         if q.status == "empty":
             if ko:
                 return Answer("clarify", f"어떤 물건을 찾으세요? 찾을 수 있는 물건: {self._supported_ko()}.")

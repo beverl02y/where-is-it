@@ -11,6 +11,7 @@ Only when the rules can't help, this module:
 """
 from __future__ import annotations
 
+import hashlib
 import math
 import json
 import logging
@@ -21,6 +22,7 @@ from collections import Counter, defaultdict
 from datetime import datetime, timedelta
 
 from . import korean as K
+from . import trace as T
 from .config import Settings
 from .db import Database, DetectionRecord
 
@@ -252,6 +254,9 @@ Rules (all required):
 - status: current (visible now), last_seen (confirmed in the past), possible (only unconfirmed records),
   not_found (no record), clarify (you are asking which item they mean), info (a list or summary answer)."""
 
+# changes whenever the generation rules or the answer schema change (written to logs/trace.jsonl)
+PROMPT_VERSION = "rag_rules " + hashlib.sha256((RULES + json.dumps(SCHEMA, sort_keys=True)).encode("utf-8")).hexdigest()[:7]
+
 
 class RagAnswerer:
     def __init__(self, settings: Settings, db: Database, client=None):
@@ -445,14 +450,19 @@ class RagAnswerer:
         """Return a RAG Answer, or `fallback` (the rule answer) if anything goes wrong."""
         from .search import Answer
         if not self.api_key and self._client is None:
+            T.step("fallback", used=False, outcome="no_api_key")
             return fallback
         ko = K.is_korean(question)
         try:
             ctx = self.retrieve(question, now, dev, tz)
+            T.step("retrieve", matched=[f"R{r.id}" for r in ctx["matched"]], items=len(ctx["items"]))
             if not ctx["items"]:
+                T.step("fallback", used=False, outcome="no_records")
                 return fallback                              # nothing recorded yet: rules already said so
             is_list, place = list_place(question)
             prompt = self.build_prompt(question, ctx, now, tz, ko)
+            T.mark("model", self.model)
+            T.mark("prompt_version", PROMPT_VERSION)
             with self._lock_tokens(is_list):
                 data = json.loads(self.call_model(prompt))
             text = str(data.get("answer", "")).strip()
@@ -460,6 +470,7 @@ class RagAnswerer:
             ids = [str(i).strip().upper().lstrip("R") for i in data.get("record_ids", [])]
         except Exception as e:                               # network, quota, timeout, bad JSON
             log.warning("RAG fallback failed (%s) — using the rule answer", type(e).__name__)
+            T.step("fallback", used=False, outcome="model_failed", error=type(e).__name__)
             return fallback
         given = {r.id: r for r in ctx["matched"]} | {r.id: r for _, r in ctx["items"]}
         used = [given[int(i)] for i in ids if i.isdigit() and int(i) in given]
@@ -467,6 +478,8 @@ class RagAnswerer:
         if not text or (status in ("current", "last_seen", "possible") and not used) \
                 or len(used) < len([i for i in ids if i]):
             log.warning("RAG answer not backed by the given records — using the rule answer")
+            T.step("fallback", used=False, outcome="not_backed_by_records", model_status=status,
+                   cited=[f"R{i}" for i in ids])
             return fallback
         if is_list and status != "clarify":
             text, used = self._complete_list(text, used, ctx, place, ko)
@@ -475,6 +488,8 @@ class RagAnswerer:
         if status in ("current", "last_seen") and not confirmed:
             status = "possible"                              # the 75% rule, enforced in code
         newest = max(used, key=lambda r: r.detected_at) if used else None
+        T.step("fallback", used=True, outcome="answered", model_status=data.get("status"), status=status,
+               cited=[f"R{r.id}" for r in used], confirmed=confirmed)
         if status == "clarify":                              # asking which item: no place, nothing confirmed
             return Answer(status="clarify", message=text, object=fallback.object, source="rag")
         return Answer(

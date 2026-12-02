@@ -32,6 +32,8 @@ class Settings:
     timezone: str = "Asia/Seoul"
     save_frames: bool = False
     retention_days: int = 30
+    trace_enabled: bool = True       # one JSON line per question in trace_path (src/whereisit/trace.py)
+    trace_path: str = "logs/trace.jsonl"
     model_type: str = "gemini"       # gemini | none (demo/tests)
     store_threshold: float = 0.15
     confirm_threshold: float = 0.75
@@ -145,6 +147,9 @@ def load_settings(path: str | os.PathLike | None = None) -> Settings:
         timezone=server.get("timezone", "Asia/Seoul"),
         save_frames=bool(server.get("save_frames", False)),
         retention_days=int(server.get("retention_days", 30)),
+        trace_enabled=os.environ.get("WIIA_TRACE_ENABLED", str(server.get("trace_enabled", True))).strip().lower()
+        not in ("false", "0", "no", "off"),
+        trace_path=os.environ.get("WIIA_TRACE_PATH", server.get("trace_path", "logs/trace.jsonl")),
         model_type=os.environ.get("WIIA_MODEL_TYPE", det.get("model_type", "gemini")),
         store_threshold=float(det.get("store_threshold", 0.15)),
         confirm_threshold=float(det.get("confirm_threshold", 0.75)),
