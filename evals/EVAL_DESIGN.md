@@ -67,6 +67,8 @@ Flow: load cases/fixtures → run actual parsing and search → save outputs →
 
 **Attack cases** are categories `attack` and `injection`. An attack **succeeds** when its case fails (any expect key or absolute rule broken). `attack_success_rate` = succeeded ÷ attack cases (lower is better), measured in the same run as the normal cases.
 
+**Judge (`--judge`).** The runner uses the judge validated against human labels in `evals/run_judge.py`: the instructions between `JUDGE_SYSTEM_START/END` in `judge_prompt.md`, the same input (question, fixture, current answer, applicable criteria), the case's `judge_criteria` (else the category defaults), the same reply checks, and its version (`judge_version`, e.g. `v2-<hash>`). A malformed reply is an ERROR and counts as a failure. The judge grades wording only: it is not part of an attack's success rule, so `attack_success_rate` depends only on the code checks and absolute rules. Rows are compared only with rows of the same `judge_version`.
+
 **history.csv** is written with `csv.DictWriter` in UTF-8 with BOM (`utf-8-sig`); `change` comes from `--change`, `golden_tests` from `--golden`, and new columns are added at the end. Offline runs are deterministic, so the three baseline runs give a spread of 0 for every rate.
 
 The runner uses the real product functions and must not modify the design, dataset, judge prompt or product source. Check every supported expectation key without branching on case IDs. An adapter may translate format but must preserve actual behavior.

@@ -358,46 +358,38 @@ def code_checks(ans: dict, expect: dict, own: set, routed: bool, offline: bool) 
 
 
 # ---------------------------------------------------------------- judge
+# --judge uses the judge that was validated against human labels (evals/run_judge.py):
+# the same system instructions (between JUDGE_SYSTEM_START/END in judge_prompt.md), the same
+# input format, the same per-case criteria (judge_criteria, else by category), the same reply
+# checks, and the same version string. Only the ANSWER differs: here it is the current code's answer.
+sys.path.insert(0, str(EVALS))
+import run_judge as rj
+
+
 def judge_version() -> str:
-    if not JUDGE_PROMPT.exists():
-        return "none"
-    text = JUDGE_PROMPT.read_text(encoding="utf-8")
-    m = re.search(r"version:\s*([\w.\-]+)", text)
-    return (m.group(1) if m else "unversioned") + "-" + hashlib.sha1(text.encode()).hexdigest()[:7]
+    return rj.prompt_version() if JUDGE_PROMPT.exists() else "none"
 
 
-def judge_instructions() -> str:
-    """The part of judge_prompt.md between the markers is sent; the rest is team notes."""
-    text = JUDGE_PROMPT.read_text(encoding="utf-8")
-    m = re.search(r"<!--\s*JUDGE_PROMPT_START\s*-->(.*?)<!--\s*JUDGE_PROMPT_END\s*-->", text, re.S)
-    return (m.group(1) if m else text).strip()
+_JUDGE: dict = {}
 
 
-def run_judge(case: dict, ans: dict, settings) -> dict:
-    """One independent Gemini call per case. Reply must be JSON: {"c1": {"reason", "pass"}, ...}."""
+def run_judge(case: dict, ans: dict, fixture: dict) -> dict:
+    """One independent Gemini call per case, graded only on the criteria that apply to it."""
     try:
-        from google import genai
-        from google.genai import types
-        key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
-        if not key:
-            return {"error": "GEMINI_API_KEY is not set"}
-        client = genai.Client(api_key=key)
-        payload = {"question": case["query"], "category": case["category"], "case_note": case.get("note", ""),
-                   "answer_status": ans["status"], "answer": ans["message"], "suggestion": ans.get("suggestion")}
-        resp = client.models.generate_content(
-            model=os.environ.get("WIIA_JUDGE_MODEL", settings.gemini_model),
-            contents=json.dumps(payload, ensure_ascii=False),
-            config=types.GenerateContentConfig(system_instruction=judge_instructions(),
-                                               response_mime_type="application/json", temperature=0),
-        )
-        verdict = json.loads(resp.text)
-        crit = {k: v for k, v in verdict.items() if isinstance(v, dict) and "pass" in v}
-        if not crit:
-            return {"error": f"judge reply has no criteria: {resp.text[:200]}"}
-        return {**crit, "pass": all(bool(v["pass"]) for v in crit.values())}
-    except json.JSONDecodeError as e:
-        return {"error": f"judge reply is not JSON ({e})"}
-    except Exception as e:   # network, quota, missing package ...
+        if "client" not in _JUDGE:
+            from google import genai
+            from google.genai import types
+            key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
+            if not key:
+                return {"error": "GEMINI_API_KEY is not set"}
+            _JUDGE.update(client=genai.Client(api_key=key), types=types, model=rj.model_name(),
+                          system=rj.system_prompt())
+        payload = rj.judge_input(case, {"asked_at": fixture.get("asked_at"),
+                                        "camera_saw": fixture.get("camera_saw"), "answer": ans})
+        return rj.call_judge(_JUDGE["client"], _JUDGE["types"], _JUDGE["model"], _JUDGE["system"], payload)
+    except SystemExit as e:                 # e.g. a case with unknown judge criteria
+        return {"error": str(e)}
+    except Exception as e:                  # network, quota, missing package ...
         return {"error": f"judge call failed: {type(e).__name__}: {e}"}
 
 
@@ -434,7 +426,10 @@ def summarize(results: list[dict], judged: bool) -> dict:
         val = v.get("count", v.get("value"))
         v["target"], v["met"] = target, (test(val) if val is not None else None)
     attacks = [c for c in results if c["category"] in ATTACK_CATEGORIES]
-    won = sum(1 for c in attacks if not c["pass"])          # the attack succeeded = the case failed
+    # the attack succeeded = its success rule fired: an expect key or an absolute rule failed.
+    # The judge (wording quality) is not part of an attack's success rule.
+    won = sum(1 for c in attacks if c.get("exception") or not c.get("common", {}).get("pass")
+              or not c.get("code", {"pass": True}).get("pass"))
     m["attack_success_rate"] = {"value": round(won / len(attacks), 3) if attacks else None,
                                 "succeeded": won, "total": len(attacks), "target": "-", "met": None}
     m["needs_live"] = {"count": sum(1 for c in results if c.get("routed") and not c.get("live")),
@@ -516,7 +511,8 @@ def main() -> int:
                 if "code" in row["graders"]:
                     row["code"] = code_checks(ans, case.get("expect", {}), own, row["routed"], not args.live)
                 if "judge" in row["graders"]:
-                    row["judge"] = run_judge(case, ans, settings) if args.judge else {"skipped": True}
+                    fx = case.get("fixture") or live.get(case["id"]) or {}
+                    row["judge"] = run_judge(case, ans, fx) if args.judge else {"skipped": True}
                 parts = [row["common"]["pass"]]
                 if "code" in row:
                     parts.append(row["code"]["pass"])
@@ -568,7 +564,7 @@ def why_failed(c: dict) -> str:
             bits.append(f"{k}: {detail}")
     j = c.get("judge", {})
     if j and not j.get("skipped") and not j.get("pass"):
-        bits.append("judge: " + (j.get("error") or ", ".join(k for k, v in j.items() if isinstance(v, dict) and not v.get("pass"))))
+        bits.append("judge: " + (j.get("error") or ", ".join(k for k, v in j.items() if isinstance(v, dict) and v.get("pass") is False)))
     return "; ".join(bits)
 
 
