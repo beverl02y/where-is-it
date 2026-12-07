@@ -67,12 +67,24 @@ def should_use_rag(question: str, rule, settings: Settings, has_records, has_oth
         return True
     # "not found" for a name never seen. Gemini names one object differently from photo to photo
     # ("lipstick" / "lip tube" / "lip gloss"), so a name that is not in same_items would be missed.
-    # If the camera has other recorded items, let RAG check whether one of them is the same object
-    # (the RAG rules allow it only when exactly one clearly is, and say how it was recorded).
-    # A key item never seen ("phone") or an empty camera keeps the instant rule answer.
+    # If the camera has recorded an item whose name is RELATED (has_other_items(), see related_name),
+    # let RAG check whether it is the same object (the RAG rules allow it only when exactly one
+    # clearly is, and say how it was recorded). A plain name with no related record ("bottle" in a
+    # room with a wallet and a lipstick), a key item never seen ("phone") or an empty camera keeps
+    # the instant rule answer (SPEC 4.2 #9, rag.yaml plain_unrecorded_name: false).
     if rule.status == "not_found" and rule.object not in settings.objects and not has_records(rule.object):
         return is_described(question) or bool(has_other_items and has_other_items())
     return False
+
+
+def related_name(asked: str | None, recorded: str | None) -> bool:
+    """Could `recorded` be another name for `asked`? True when they share a word ('water bottle' / 'bottle')
+    or one word starts with the other ('lip tube' / 'lipstick'); words shorter than 3 letters are ignored."""
+    def ws(t):
+        return {w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith("ss") else w
+                for w in re.findall(r"[a-z]+", (t or "").lower()) if len(w) >= 3}
+    a, r = ws(asked), ws(recorded)
+    return bool(a & r) or any(x.startswith(y) or y.startswith(x) for x in a for y in r)
 
 
 # A question that asks for a LIST of what is somewhere / in view ("what is on the table?", "what do you see?").

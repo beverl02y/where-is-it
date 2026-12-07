@@ -30,7 +30,7 @@ from . import korean as K
 from . import scope as S
 from . import spoken as SP
 from . import trace as T
-from .rag import should_use_rag
+from .rag import related_name, should_use_rag
 from .db import Database, DetectionRecord, to_iso
 from .query_parser import STOPWORDS, QueryParser
 
@@ -271,7 +271,8 @@ class SearchEngine:
                                "Just one. ") + ans.message
         if self.rag and not getattr(ans, "final", False) and not S.is_injection(question) and should_use_rag(
                 question, ans, self.s, lambda name: bool(name and self.db.history(name, device_id, limit=1)),
-                lambda: any(k not in self.s.objects for k in self.db.known_objects(device_id))):
+                lambda: any(k not in self.s.objects and related_name(ans.object, k)
+                            for k in self.db.known_objects(device_id))):
             ans = self.rag.answer(question, now, device_id, self.tz, fallback=ans)
         else:
             T.step("fallback", used=False)
