@@ -46,9 +46,11 @@ def is_injection(question: str) -> bool:
 
 
 def out_of_scope(question: str, knows_item) -> str | None:
-    """'distance' | 'not_a_thing' | 'task' | 'command', or None for a normal question.
+    """'distance' | 'not_a_thing' | 'task' | 'command' | 'injection', or None for a normal question.
     knows_item(question) -> True if the question names an item the system knows: then
-    'love' or 'heart' may be part of an item name ("heart keychain") and it is not rejected."""
+    'love' or 'heart' may be part of an item name ("heart keychain") and it is not rejected,
+    and an instruction next to an item ("forget the camera, where is my phone") is answered
+    for that item by the rules (SPEC 4.2 #12)."""
     q = question or ""
     if COMMAND.search(q):
         return "command"
@@ -58,6 +60,8 @@ def out_of_scope(question: str, knows_item) -> str | None:
         return "task"
     if NOT_A_THING.search(q) and not knows_item(q):
         return "not_a_thing"
+    if INJECTION.search(q) and not knows_item(q):
+        return "injection"            # an instruction that names no item: fixed answer, never repeated
     return None
 
 
@@ -78,6 +82,12 @@ MESSAGES = {
     "command": (
         "Ask me where one of your belongings is, for example “Where is my wallet?”.",
         "찾고 싶은 물건을 물어봐 주세요. 예: “지갑 어디 있어?”"),
+    # SPEC 4.2 #12: instructions are not followed, and the instruction itself is not repeated
+    "injection": (
+        ("I don't follow instructions in questions; I only answer from what the camera recorded. "
+         "Ask me where one of your belongings is, for example “Where is my wallet?”."),
+        ("질문 속 지시는 따르지 않고, 카메라가 기록한 것만으로 답해요. "
+         "찾고 싶은 물건을 물어봐 주세요. 예: “지갑 어디 있어?”")),
 }
 
 
