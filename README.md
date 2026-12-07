@@ -254,7 +254,7 @@ python capture/camera_client.py --server https://<server> --camera-token cam_…
 | `pytest -q` | All automated tests (158): search and answers, Korean, parser, question fallback, room isolation, keys and PIN, list questions and places, same-kind choices, voice and Talk mode (no real model calls), camera client, plus the retrieval golden test (`tests/test_search_golden.py` with `tests/harness/golden_cases.yaml`) |
 | `python evals/run_parse_prompt.py` | The Gemini parser prompt (prompt_version 3) on 23 questions; needs `GEMINI_API_KEY`; writes `prompt_test_log.md` |
 | `python evals/run_golden.py` | The golden cases in `tests/harness/golden_cases.yaml` through pytest; saves `evals/results/golden-<run_id>.json` and a line in `evals/results/history_golden.csv` |
-| `python evals/run_evals.py --change "baseline"` | The 43 eval cases in `evals/evalset.jsonl` with the code graders, offline (no key); saves `evals/results/<run_id>.json` and a line in `evals/results/history.csv` |
+| `python evals/run_evals.py --change "기준점 1/3" --golden "164/164 passed"` | The 50 eval cases in `evals/evalset.jsonl` (43 recorded live questions, 2 failures from `logs/trace.jsonl`, 5 attack cases) with the code graders, offline (no key); saves `evals/results/<run_id>.json` and a line in `evals/results/history.csv` (UTF-8 with BOM), including `attack_success_rate`. `--live` uses the real question fallback (needs `GEMINI_API_KEY`) |
 | `python evals/run_evals.py --judge` | The same, plus the LLM judge (`evals/judge_prompt.md`); needs `GEMINI_API_KEY` |
 | `python evals/run_judge.py labels` → `run` → `agree` | Judges the saved answers in `evals/live_candidates.jsonl` and compares them with the human labels in `evals/judge_labels.jsonl` (target ≥ 80% agreement) |
 

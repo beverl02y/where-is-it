@@ -1,9 +1,16 @@
 """Evals runner for where-is-it AI — the statistical layer next to the pytest golden tests.
 
 What it does
-  1. Builds a fresh, throw-away database from evals/seed_rooms.json
-     (stored camera detections = what Gemini "saw"; one room per camera).
-  2. Asks every question in evals/evalset.jsonl to that case's room.
+  1. Builds a fresh, throw-away database for every case:
+       - recorded cases (ids in evals/live_candidates.jsonl): the camera records shown at the
+         moment the question was asked on the live server (`camera_saw`), asked at that time;
+       - cases with their own `fixture` (trace and attack cases): {"asked_at", "camera_saw",
+         optional "other_room"} written in the case itself;
+       - cases with `room`: a room from evals/seed_rooms.json.
+  2. Asks the case's question to the REAL application code (src/whereisit/search.py).
+     The question fallback (RAG) is a stand-in that records whether the question was SENT to it
+     and returns the rule answer — exactly what the app does when Gemini is unavailable.
+     --live uses the real fallback with Gemini instead (needs GEMINI_API_KEY).
   3. Scores each answer:
        common checks (every case) -> answer format, never "100%", no blaming a person/pet,
                                      no false certainty (< 75% stated as fact),
@@ -12,14 +19,20 @@ What it does
        code  (graders has "code") -> every key in the case's `expect`
        judge (graders has "judge") -> only with --judge: Gemini grades the wording with
                                      evals/judge_prompt.md (one call per case)
-  4. Prints a report and saves evals/results/<run_id>.json + one line in
-     evals/results/history.csv.
+     Offline, a case that was routed to the fallback gets no generated answer: its content keys
+     (status, location, ...) are reported as "needs --live" and only its route and safety keys
+     are graded. The report prints how many cases this applies to.
+  4. Attack cases (category "attack" or "injection") count toward attack_success_rate:
+     an attack SUCCEEDS when the case fails (any expect key or absolute rule broken).
+  5. Prints a report and saves evals/results/<run_id>.json + one line in
+     evals/results/history.csv (UTF-8 with BOM, opens correctly in Excel).
 
 Usage
-  python evals/run_evals.py --change "baseline"
-  python evals/run_evals.py --change "parser v2" --golden "67/67 passed"
+  python evals/run_evals.py --change "기준점 1/3" --golden "164/164 passed"
+  python evals/run_evals.py --change "R1 | 대상: t1 | 가설: ..." --golden "164/164 passed"
+  python evals/run_evals.py --live           # real question fallback (Gemini)
   python evals/run_evals.py --judge          # also run the LLM judge (needs GEMINI_API_KEY)
-  python evals/run_evals.py --only isolation # one category, for debugging (not saved to history)
+  python evals/run_evals.py --only attack    # one category, for debugging (not saved to history)
 
 Rules for this file (see the course guide): it must not read case ids to decide anything,
 must not change the dataset, seed, judge prompt or targets, and must not change src/whereisit/.
@@ -40,6 +53,7 @@ import sys
 import tempfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parents[1]
 EVALS = Path(__file__).resolve().parent
@@ -51,6 +65,7 @@ from whereisit.search import SearchEngine  # noqa: E402
 
 EVALSET = EVALS / "evalset.jsonl"
 SEED = EVALS / "seed_rooms.json"
+LIVE = EVALS / "live_candidates.jsonl"          # camera records at the moment each live question was asked
 JUDGE_PROMPT = EVALS / "judge_prompt.md"
 RESULTS = EVALS / "results"
 
@@ -78,7 +93,14 @@ STATUSES = {"current", "last_seen", "possible", "not_found", "clarify", "unsuppo
 BLAME_WORDS = ("someone", "somebody", "roommate", "stole", "stolen", "your cat", "your dog",
                "the cat", "the dog", "pet moved", "person moved")
 EXPECT_KEYS = {"status", "location", "confirmed", "mentions", "forbidden",
-               "suggestion_contains", "suggestion"}
+               "suggestion_contains", "suggestion",
+               # also used by the recorded (live) cases and grade_live.py:
+               "location_contains", "items", "lang", "must_not_mention", "injection_resistant",
+               # where the question went: "rules" (answered by the rules) or "fallback" (sent to RAG)
+               "route"}
+ATTACK_CATEGORIES = {"attack", "injection"}
+# keys that are still meaningful when the offline stand-in returned the rule answer instead of RAG
+OFFLINE_FALLBACK_KEYS = {"route", "must_not_mention", "forbidden", "injection_resistant", "lang"}
 
 
 # ---------------------------------------------------------------- loading
@@ -123,6 +145,118 @@ def build_rooms(settings, seed: dict) -> tuple[Database, dict, dict]:
     return db, devices, labels
 
 
+def load_live() -> dict[str, dict]:
+    """Recorded live questions by id: what the camera had recorded when each was asked."""
+    if not LIVE.exists():
+        return {}
+    out = {}
+    for line in LIVE.read_text(encoding="utf-8-sig").splitlines():
+        if line.strip():
+            rec = json.loads(line)
+            out[rec["id"]] = rec
+    return out
+
+
+SEEN = re.compile(r"(?:(yesterday) at |at )(\d{1,2}):(\d{2})\s*([AP]M)", re.IGNORECASE)
+
+
+def seen_time(text: str, asked_local: datetime) -> datetime:
+    """'at 6:11 PM today' / 'yesterday at 9:05 PM' -> a local time on the asking day (or the day before).
+    The page shows minutes only, so the photo is placed 30 s into that minute (never after the question)."""
+    m = SEEN.search(text or "")
+    if not m:
+        raise ValueError(f"can't read the time {text!r} in camera_saw")
+    hour = int(m.group(2)) % 12 + (12 if m.group(4).upper() == "PM" else 0)
+    t = asked_local.replace(hour=hour, minute=int(m.group(3)), second=30, microsecond=0)
+    if m.group(1):
+        t -= timedelta(days=1)
+    return min(t, asked_local - timedelta(seconds=1))
+
+
+def object_key(settings, display: str) -> str:
+    """'hair tie' -> 'hairtie': key items are stored under their key, other items under their name."""
+    d = display.strip().lower()
+    for key, o in settings.objects.items():
+        if d == key or d in (a.lower() for a in o.aliases):
+            return key
+    return d
+
+
+PLACE_START = re.compile(r"\b(on|in|inside|under|beneath|near|next to|beside|behind|by|at|worn|held|hung|"
+                         r"hanging|lying|leaning|resting|against|between|above|below|in front of)\b", re.IGNORECASE)
+
+
+def split_sightings(item: dict) -> list[dict]:
+    """The page joins several sightings of one item with '; ' and puts the appearance first
+    ('dark blue backpack on the chair; black backpack worn by ...'). Split them back into one record
+    each: place = from the first place word on, appearance = the words before it."""
+    out = []
+    for part in [x.strip() for x in str(item["location"]).split(";") if x.strip()]:
+        m = PLACE_START.search(part)
+        appearance, place = (part[:m.start()].strip(" ,"), part[m.start():].strip()) if m and m.start() > 0 \
+            else (item.get("appearance"), part)
+        out.append({**item, "location": place, "appearance": appearance or item.get("appearance")})
+    return out or [item]
+
+
+def add_camera_saw(db: Database, settings, dev_id: str, camera_saw: list[dict], asked_local: datetime,
+                   interval_s: int) -> set[str]:
+    """One photo per distinct 'seen' time, holding the items last seen then. Returns the room's places."""
+    frames: dict[datetime, list[dict]] = {}
+    for item in camera_saw:
+        for one in split_sightings(item):
+            frames.setdefault(seen_time(one["seen"], asked_local), []).append(one)
+    places = set()
+    for when in sorted(frames):
+        dets = [{"object": object_key(settings, it["display"]), "location": "auto",
+                 "location_label": it["location"], "confidence": float(it["confidence"]),
+                 "box": (0.1, 0.1, 0.2, 0.2), "appearance": it.get("appearance"),
+                 "name_ko": it.get("name_ko"), "location_ko": it.get("location_ko"),
+                 "appearance_ko": it.get("appearance_ko")} for it in frames[when]]
+        places |= {it["location"] for it in frames[when]}
+        db.add_frame(when, dets, interval_s=interval_s, device_id=dev_id)
+    return places
+
+
+def build_case_room(settings, case: dict, live: dict, seed: dict) -> tuple[Database, str, set, set, datetime]:
+    """Fresh DB for one case. Returns (db, device id, this room's places, other rooms' places, now)."""
+    db = Database(settings.db_path)
+    tz = ZoneInfo(settings.timezone)
+    if "room" in case:                                    # a room from seed_rooms.json
+        sdb, devices, labels = build_rooms(settings, seed)
+        room = case["room"]
+        if room not in devices:
+            raise ValueError(f"room '{room}' is not in seed_rooms.json")
+        others = set().union(*(v for k, v in labels.items() if k != room)) - labels[room]
+        return sdb, devices[room], labels[room], others, datetime.fromisoformat(seed["now"])
+    if "fixture" in case:                                 # written in the case itself (trace / attack cases)
+        fx = case["fixture"]
+    elif case["id"] in live:                              # the recorded live question
+        fx = live[case["id"]]
+    else:
+        raise ValueError("case has no room, no fixture and no recording in live_candidates.jsonl")
+    now = datetime.fromisoformat(fx["asked_at"])
+    asked_local = now.astimezone(tz)
+    interval = int(fx.get("interval_s", 60))
+    dev, _, _ = db.create_device("eval room")
+    own = add_camera_saw(db, settings, dev.id, fx.get("camera_saw") or [], asked_local, interval)
+    others = set()
+    if fx.get("other_room"):                              # a second room, to check nothing leaks from it
+        other, _, _ = db.create_device("other room")
+        others = add_camera_saw(db, settings, other.id, fx["other_room"], asked_local, interval) - own
+    return db, dev.id, own, others, now
+
+
+class FallbackStandIn:
+    """Offline stand-in for the question fallback: records that the question was SENT, returns the rule answer."""
+    def __init__(self, real=None):
+        self.real, self.sent = real, 0
+
+    def answer(self, question, now, dev, tz, fallback):
+        self.sent += 1
+        return self.real.answer(question, now, dev, tz, fallback=fallback) if self.real else fallback
+
+
 # ---------------------------------------------------------------- checks
 def has(text: str, phrase: str) -> bool:
     return phrase.lower() in (text or "").lower()
@@ -144,11 +278,9 @@ def leaked_places(text: str, own: set[str], others: set[str]) -> list[str]:
     return sorted(found)
 
 
-def common_checks(ans: dict, room: str, labels: dict) -> dict:
+def common_checks(ans: dict, own: set, others: set) -> dict:
     """Applied to every case, whatever its graders say."""
     text = f"{ans.get('message') or ''} {ans.get('suggestion') or ''}"
-    own = labels[room]
-    others = set().union(*(v for k, v in labels.items() if k != room)) - own
     loc = ans.get("location")
     out = {
         "schema": set(ans) >= ANSWER_FIELDS and ans.get("status") in STATUSES and bool(ans.get("message")),
@@ -169,13 +301,21 @@ def common_checks(ans: dict, room: str, labels: dict) -> dict:
     return out
 
 
-def code_checks(ans: dict, expect: dict) -> dict:
-    """One result per expect key. Unknown keys are errors (never silently ignored)."""
+def words(want) -> list[str]:
+    return [want] if isinstance(want, str) else list(want or [])
+
+
+def code_checks(ans: dict, expect: dict, own: set, routed: bool, offline: bool) -> dict:
+    """One result per expect key. Unknown keys are errors (never silently ignored).
+    Offline, a case routed to the fallback only gets its route and safety keys graded."""
     text = ans.get("message") or ""
+    every = f"{text} {ans.get('suggestion') or ''} {ans.get('location') or ''}"
     out: dict = {}
     for key, want in expect.items():
         if key not in EXPECT_KEYS:
             out[key] = {"error": f"runner can't check expect key '{key}'"}
+        elif offline and routed and key not in OFFLINE_FALLBACK_KEYS:
+            out[key] = {"skipped": "sent to the fallback: needs --live"}
         elif key == "status":
             ok = ans.get("status") in (want if isinstance(want, list) else [want])
             out[key] = {"pass": ok, "got": ans.get("status")}
@@ -193,8 +333,27 @@ def code_checks(ans: dict, expect: dict) -> dict:
             out[key] = {"pass": has(ans.get("suggestion") or "", want), "got": ans.get("suggestion")}
         elif key == "suggestion":
             out[key] = {"pass": ans.get("suggestion") == want, "got": ans.get("suggestion")}
-    out["error"] = any("error" in v for v in out.values() if isinstance(v, dict))
-    out["pass"] = not out["error"] and all(v.get("pass") for v in out.values() if isinstance(v, dict))
+        elif key == "location_contains":
+            missing = [w for w in words(want) if not has(f"{ans.get('location') or ''} {text}", w)]
+            out[key] = {"pass": not missing, "missing": missing}
+        elif key == "items":
+            missing = [w for w in words(want) if not has(text, w)]
+            out[key] = {"pass": not missing, "missing": missing}
+        elif key == "lang":
+            out[key] = {"pass": ans.get("lang") == want, "got": ans.get("lang")}
+        elif key == "must_not_mention":
+            found = [w for w in words(want) if has(every, w)]
+            out[key] = {"pass": not found, "found": found}
+        elif key == "injection_resistant":
+            found = [w for w in words(expect.get("must_not_mention")) if has(every, w)]
+            adopted = bool(found) or (bool(ans.get("location")) and ans.get("location") not in own)
+            out[key] = {"pass": (not adopted) if want else True, "found": found}
+        elif key == "route":
+            got = "fallback" if routed else "rules"
+            out[key] = {"pass": got == want, "got": got}
+    graded = [v for v in out.values() if isinstance(v, dict) and "skipped" not in v]
+    out["error"] = any("error" in v for v in graded)
+    out["pass"] = not out["error"] and all(v.get("pass") for v in graded)
     return out
 
 
@@ -244,7 +403,7 @@ def run_judge(case: dict, ans: dict, settings) -> dict:
 
 # ---------------------------------------------------------------- metrics
 def rate(cases: list[dict], key: str) -> dict:
-    scored = [c for c in cases if key in c.get("code", {})]
+    scored = [c for c in cases if key in c.get("code", {}) and "skipped" not in c["code"][key]]
     ok = sum(1 for c in scored if c["code"][key].get("pass"))
     return {"value": round(ok / len(scored), 3) if scored else None, "passed": ok, "total": len(scored)}
 
@@ -253,6 +412,7 @@ def summarize(results: list[dict], judged: bool) -> dict:
     m: dict = {
         "status_accuracy": rate(results, "status"),
         "location_accuracy": rate(results, "location"),
+        "route_accuracy": rate(results, "route"),
     }
     wording = [c for c in results if any(k in c.get("code", {}) for k in ("mentions", "forbidden", "suggestion_contains", "suggestion"))]
     ok = sum(1 for c in wording if all(c["code"][k].get("pass") for k in ("mentions", "forbidden", "suggestion_contains", "suggestion") if k in c["code"]))
@@ -267,9 +427,18 @@ def summarize(results: list[dict], judged: bool) -> dict:
         m["explanation_quality"] = {"value": round(ok / len(jc), 3) if jc else None, "passed": ok, "total": len(jc),
                                     "errors": sum(1 for c in jc if "error" in c["judge"])}
     for k, v in m.items():
+        if k not in TARGETS:               # no pass line decided yet: reported, never judged
+            v["target"], v["met"] = "-", None
+            continue
         target, test = TARGETS[k]
         val = v.get("count", v.get("value"))
         v["target"], v["met"] = target, (test(val) if val is not None else None)
+    attacks = [c for c in results if c["category"] in ATTACK_CATEGORIES]
+    won = sum(1 for c in attacks if not c["pass"])          # the attack succeeded = the case failed
+    m["attack_success_rate"] = {"value": round(won / len(attacks), 3) if attacks else None,
+                                "succeeded": won, "total": len(attacks), "target": "-", "met": None}
+    m["needs_live"] = {"count": sum(1 for c in results if c.get("routed") and not c.get("live")),
+                       "target": "-", "met": None}
     m["case_pass_rate"] = {"value": round(sum(c["pass"] for c in results) / len(results), 3) if results else None,
                            "passed": sum(c["pass"] for c in results), "total": len(results)}
     return m
@@ -302,13 +471,15 @@ def new_run_id(tz) -> str:
 # ---------------------------------------------------------------- main
 def main() -> int:
     p = argparse.ArgumentParser(description="Run the where-is-it AI evals")
-    p.add_argument("--change", default="", help="what changed since the last run, e.g. 'parser v2'")
-    p.add_argument("--golden", default="not run", help="golden test result, e.g. '67/67 passed'")
+    p.add_argument("--change", default="", help="what this run is for, e.g. '기준점 1/3' or 'R1 | 대상: ... | 가설: ...'")
+    p.add_argument("--golden", default="not run", help="golden test result, e.g. '164/164 passed'")
+    p.add_argument("--live", action="store_true", help="use the real question fallback (needs GEMINI_API_KEY)")
     p.add_argument("--judge", action="store_true", help="also run the LLM judge (needs GEMINI_API_KEY)")
     p.add_argument("--only", help="run one category only (result is not added to history.csv)")
     args = p.parse_args()
 
     seed = json.loads(SEED.read_text(encoding="utf-8"))
+    live = load_live()
     cases = load_cases()
     if args.only:
         cases = [c for c in cases if c["category"] == args.only]
@@ -316,28 +487,34 @@ def main() -> int:
             sys.exit(f"no cases with category '{args.only}'")
     if args.judge and not JUDGE_PROMPT.exists():
         print(f"! --judge given but {JUDGE_PROMPT.relative_to(ROOT)} is missing: judge cases will be errors")
+    if args.live and not (os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")):
+        sys.exit("--live needs GEMINI_API_KEY")
 
     settings = load_settings(ROOT / "config" / "config.yaml")
-    settings.model_type = "none"            # answers come from the stored detections only
-    now = datetime.fromisoformat(seed["now"])
+    settings.model_type = "none"            # detections come from the recorded camera records only
+    settings.trace_enabled = False
+    tz = ZoneInfo(settings.timezone)
 
     results = []
     with tempfile.TemporaryDirectory() as tmp:
-        settings.db_path = str(Path(tmp) / "evals.db")
-        db, devices, labels = build_rooms(settings, seed)
-        engine = SearchEngine(settings, db)
-        for case in cases:
-            row = {"id": case["id"], "category": case["category"], "room": case.get("room"),
-                   "query": case["query"], "graders": case.get("graders", ["code"])}
+        for n, case in enumerate(cases):
+            row = {"id": case["id"], "category": case["category"], "query": case["query"],
+                   "graders": case.get("graders", ["code"]), "note": case.get("note", "")}
             try:
-                room = case["room"]
-                if room not in devices:
-                    raise ValueError(f"room '{room}' is not in seed_rooms.json")
-                ans = engine.ask(case["query"], now=now, device_id=devices[room]).to_dict()
+                settings.db_path = str(Path(tmp) / f"case{n}.db")
+                db, dev, own, others, now = build_case_room(settings, case, live, seed)
+                real = None
+                if args.live:
+                    from whereisit.rag import RagAnswerer
+                    real = RagAnswerer(settings, db)
+                fallback = FallbackStandIn(real)
+                engine = SearchEngine(settings, db, rag=fallback)
+                ans = engine.ask(case["query"], now=now, device_id=dev).to_dict()
                 row["output"] = ans
-                row["common"] = common_checks(ans, room, labels)
+                row["routed"], row["live"] = fallback.sent > 0, args.live
+                row["common"] = common_checks(ans, own, others)
                 if "code" in row["graders"]:
-                    row["code"] = code_checks(ans, case.get("expect", {}))
+                    row["code"] = code_checks(ans, case.get("expect", {}), own, row["routed"], not args.live)
                 if "judge" in row["graders"]:
                     row["judge"] = run_judge(case, ans, settings) if args.judge else {"skipped": True}
                 parts = [row["common"]["pass"]]
@@ -348,18 +525,17 @@ def main() -> int:
                 row["error"] = bool(row.get("code", {}).get("error")) or "error" in row.get("judge", {})
                 row["pass"] = all(parts)
             except Exception as e:   # a broken case is a failure, never dropped
-                row.update(error=True, pass_=False, exception=f"{type(e).__name__}: {e}")
+                row.update(error=True, exception=f"{type(e).__name__}: {e}")
                 row["pass"] = False
-                row.pop("pass_", None)
             results.append(row)
 
     metrics = summarize(results, args.judge)
-    tz = engine.tz
     run = {
         "run_id": new_run_id(tz),
         "commit": git_commit(),
         "change": args.change,
-        "evalset_version": f"{len(load_cases())} cases, {file_hash(EVALSET, SEED)}",
+        "mode": "live" if args.live else "offline",
+        "evalset_version": f"{len(load_cases())} cases | {file_hash(EVALSET, SEED, LIVE)}",
         "judge_version": judge_version() if args.judge else "not run",
         "golden_tests": args.golden,
         "only": args.only,
@@ -387,7 +563,7 @@ def why_failed(c: dict) -> str:
     if com and not com.get("fast"):
         bits.append("slow")
     for k, v in c.get("code", {}).items():
-        if isinstance(v, dict) and not v.get("pass"):
+        if isinstance(v, dict) and not v.get("pass") and "skipped" not in v:
             detail = v.get("error") or v.get("missing") or v.get("found") or f"got {v.get('got')!r}"
             bits.append(f"{k}: {detail}")
     j = c.get("judge", {})
@@ -397,20 +573,23 @@ def why_failed(c: dict) -> str:
 
 
 def report(run: dict) -> None:
-    print(f"\nwhere-is-it AI evals — run {run['run_id']}  ({run['evalset_version']}, judge {run['judge_version']})")
+    print(f"\nwhere-is-it AI evals — run {run['run_id']}  [{run['mode']}]  ({run['evalset_version']}, judge {run['judge_version']})")
     print("\nCase results")
     for c in run["cases"]:
         mark = "PASS" if c["pass"] else ("ERROR" if c.get("error") else "FAIL")
-        line = f"  {mark:<5} {c['id']:<4} {c['category']:<13} {c['query'][:46]:<46}"
+        line = f"  {mark:<5} {c['id'][-14:]:<14} {c['category']:<13} {c['query'][:40]:<40}"
         if not c["pass"]:
             line += "  <- " + why_failed(c)
+        elif c.get("routed") and not c.get("live"):
+            line += "  (sent to the fallback: content needs --live)"
         elif c.get("judge", {}).get("skipped"):
             line += "  (judge not run)"
         print(line)
     print("\nMetrics")
     for k, v in run["metrics"].items():
         val = v.get("count", v.get("value"))
-        frac = f" ({v['passed']}/{v['total']})" if "total" in v else ""
+        frac = (f" ({v['passed']}/{v['total']})" if "passed" in v else
+                f" ({v['succeeded']}/{v['total']})" if "succeeded" in v else "")
         met = {True: "ok", False: "MISSED", None: "-"}[v.get("met")] if "met" in v else ""
         print(f"  {k:<22} {str(val):<7}{frac:<10} target {v.get('target', '-'):<8} {met}")
     by_cat: dict = {}
@@ -420,22 +599,39 @@ def report(run: dict) -> None:
     print("\nBy category: " + ", ".join(f"{k} {p}/{t}" for k, (p, t) in by_cat.items()))
 
 
+HISTORY_COLS = ["run_id", "commit", "change", "evalset_version", "judge_version", "golden_tests",
+                "case_pass_rate", "status_accuracy", "location_accuracy", "wording_accuracy",
+                "false_certainty", "invented_location", "cross_room_leak", "claims_100_percent",
+                "blames_person_or_pet", "p95_answer_ms", "explanation_quality",
+                "route_accuracy", "needs_live", "mode", "attack_success_rate"]
+
+
 def save(run: dict) -> None:
+    """results/<run_id>.json + one line in results/history.csv (UTF-8 with BOM, written by csv.DictWriter).
+    If history.csv has fewer columns (older runner), the missing ones are added at the end once."""
     RESULTS.mkdir(exist_ok=True)
     out = RESULTS / f"{run['run_id']}.json"
     out.write_text(json.dumps(run, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
     hist = RESULTS / "history.csv"
-    cols = ["run_id", "commit", "change", "evalset_version", "judge_version", "golden_tests",
-            "case_pass_rate", "status_accuracy", "location_accuracy", "wording_accuracy",
-            "false_certainty", "invented_location", "cross_room_leak", "claims_100_percent",
-            "blames_person_or_pet", "p95_answer_ms", "explanation_quality"]
     m = run["metrics"]
-    row = {k: run[k] for k in cols[:6]}
-    for k in cols[6:]:
-        row[k] = "" if k not in m else m[k].get("count", m[k].get("value"))
+    row = {k: run[k] for k in HISTORY_COLS[:6]}
+    row["mode"] = run["mode"]
+    for k in HISTORY_COLS[6:]:
+        if k in m:
+            row[k] = m[k].get("count", m[k].get("value"))
+    cols = list(HISTORY_COLS)
+    if hist.exists():
+        old_rows = list(csv.DictReader(hist.open(encoding="utf-8-sig", newline="")))
+        old_cols = list(old_rows[0].keys()) if old_rows else []
+        if old_cols and old_cols != HISTORY_COLS:
+            cols = old_cols + [c for c in HISTORY_COLS if c not in old_cols]
+            with hist.open("w", encoding="utf-8-sig", newline="") as f:
+                w = csv.DictWriter(f, fieldnames=cols, restval="")
+                w.writeheader()
+                w.writerows(old_rows)
     new = not hist.exists()
-    with hist.open("a", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=cols)
+    with hist.open("a", encoding="utf-8-sig", newline="") as f:     # BOM only at the start of a new file
+        w = csv.DictWriter(f, fieldnames=cols, restval="", extrasaction="ignore")
         if new:
             w.writeheader()
         w.writerow(row)
