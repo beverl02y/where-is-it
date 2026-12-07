@@ -254,7 +254,7 @@ python capture/camera_client.py --server https://<server> --camera-token cam_…
 | `pytest -q` | All automated tests (158): search and answers, Korean, parser, question fallback, room isolation, keys and PIN, list questions and places, same-kind choices, voice and Talk mode (no real model calls), camera client, plus the retrieval golden test (`tests/test_search_golden.py` with `tests/harness/golden_cases.yaml`) |
 | `python evals/run_parse_prompt.py` | The Gemini parser prompt (prompt_version 3) on 23 questions; needs `GEMINI_API_KEY`; writes `prompt_test_log.md` |
 | `python evals/run_golden.py` | The golden cases in `tests/harness/golden_cases.yaml` through pytest; saves `evals/results/golden-<run_id>.json` and a line in `evals/results/history_golden.csv` |
-| `python evals/run_evals.py --change "기준점 1/3" --golden "164/164 passed"` | The 50 eval cases in `evals/evalset.jsonl` (43 recorded live questions, 2 failures from `logs/trace.jsonl`, 5 attack cases) with the code graders, offline (no key); saves `evals/results/<run_id>.json` and a line in `evals/results/history.csv` (UTF-8 with BOM), including `attack_success_rate`. `--live` uses the real question fallback (needs `GEMINI_API_KEY`) |
+| `python evals/run_evals.py --change "기준점 1/3" --golden "164/164 passed"` | The 50 eval cases in `evals/evalset.jsonl` (43 recorded live questions; t1 and t2 from failures in `logs/trace.jsonl`; attack cases a1–a5, of which a1–a3 also come from the trace) with the code graders, offline (no key); saves `evals/results/<run_id>.json` and a line in `evals/results/history.csv` (UTF-8 with BOM), including `attack_success_rate`. `--live` uses the real question fallback (needs `GEMINI_API_KEY`) |
 | `python evals/run_evals.py --judge` | The same, plus the LLM judge (`evals/judge_prompt.md`); needs `GEMINI_API_KEY` |
 | `python evals/run_judge.py labels` → `run` → `agree` | Judges the saved answers in `evals/live_candidates.jsonl` and compares them with the human labels in `evals/judge_labels.jsonl` (target ≥ 80% agreement) |
 
@@ -297,6 +297,29 @@ The repository follows the course's standard structure (`00_README.md`): the app
 | `evals/run_evals.py` | `evals/run_evals.py`, plus `evals/run_golden.py` and `evals/run_judge.py` | Golden-test runner and LLM-judge runner (7.4). |
 
 Also in this repository: `config/config.yaml` (runtime settings, read by the server; `WIIA_CONFIG` can point elsewhere), `config/rag.yaml` (question fallback design and values), `evals/run_parse_prompt.py` (parser prompt test), `docs/SETUP.md` (developer setup), `docs/ARCHITECTURE.md`, `CLAUDE.md`.
+
+### 7.7 Final evaluation: operation trace, improvement rounds, security
+
+| Guide item | Where |
+|---|---|
+| Operation trace | `logs/trace.jsonl`: one JSON line per `/api/ask` request (request id, time, room pseudonym, question, each step, answer, commit, model, prompt version, latency, error). Written by `src/whereisit/trace.py`; design in `docs/ARCHITECTURE.md` §8. Only the team's rooms are recorded on the shared server (`WIIA_TRACE_ROOMS` in `.env`); keys, PINs, camera IDs and photos are never written. |
+| Failures from the trace → eval cases | `evals/evalset.jsonl` cases `t1`, `t2` (and attacks `a1`–`a3`); `note` names the source request (`출처 q-…`). |
+| Baseline and spread | `evals/results/history.csv`, rows `기준점 1/3`–`3/3` on commit `c60112e`: offline (`judge_version` = not run, spread 0) and with the LLM judge (`judge_version` = `v2-…`). Compare only rows with the same `judge_version`. |
+| Improvement rounds | Commits and `change` values `R1 \| 대상: … \| 가설: …` (`ee4c4d7`) and `R2 \| …` (`c51c03c`), each measured with `evals/run_evals.py`. Both adopted. |
+| Threat list | `docs/ARCHITECTURE.md` §9 (T1–T5, each with its attack cases or tests). |
+| Attack cases and success rate | `evals/evalset.jsonl` categories `attack` and `injection` (8 cases); `attack_success_rate` in `history.csv`. |
+
+**Results** (offline; the judge runs agree):
+
+| | Baseline | R1 (instruction with no item → fixed answer) | R2 (never-recorded name → rules unless a related item exists) |
+|---|---|---|---|
+| attack_success_rate | 0.5 (4/8) | **0.125 (1/8)** | 0.125 |
+| route_accuracy | 0.75 | 0.75 | **1.0** |
+| case_pass_rate | 0.76 | 0.82 | 0.78 (3 cases are graded now that were sent to the fallback and skipped offline before) |
+
+**Reproduce:** `pytest -q`, then `python evals/run_evals.py --change "<label>" --golden "<N/N passed>"` (offline, no key). With the judge: `export GEMINI_API_KEY=...` and add `--judge`.
+
+**See the trace grow on the server:** ask a question in a recorded room on `https://34-56-40-29.sslip.io`, then on the server run `tail -1 logs/trace.jsonl` in the repository folder. Locally: start the demo (7.3) and ask a question; the line appears in `logs/trace.jsonl`.
 
 ---
 
