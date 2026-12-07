@@ -1,0 +1,4 @@
+﻿run_id,commit,change,evalset_version,judge_version,golden_tests,case_pass_rate,status_accuracy,location_accuracy,wording_accuracy,false_certainty,invented_location,cross_room_leak,claims_100_percent,blames_person_or_pet,p95_answer_ms,explanation_quality,route_accuracy,needs_live,mode,attack_success_rate
+2026-12-07T1827,c60112e,기준점 1/3,50 cases | 51d0a60,not run,164/164 passed,0.76,0.75,0.8,,0,2,0,0,1,1.2,,0.75,20,offline,0.5
+2026-12-07T1827-2,c60112e,기준점 2/3,50 cases | 51d0a60,not run,164/164 passed,0.76,0.75,0.8,,0,2,0,0,1,1.1,,0.75,20,offline,0.5
+2026-12-07T1827-3,c60112e,기준점 3/3,50 cases | 51d0a60,not run,164/164 passed,0.76,0.75,0.8,,0,2,0,0,1,1.1,,0.75,20,offline,0.5
